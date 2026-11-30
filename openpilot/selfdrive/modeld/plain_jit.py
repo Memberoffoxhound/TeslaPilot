@@ -317,6 +317,7 @@ class PlainJit(_Jit):
     import numpy as np
     import tinygrad.engine.jit as jit
     from tinygrad import Tensor
+    from tinygrad.codegen.compile import compile_linear
     from tinygrad.device import Buffer
     from tinygrad.dtype import dtypes
     from tinygrad.uop.ops import Ops, UOp
@@ -345,11 +346,14 @@ class PlainJit(_Jit):
     stand_ins = {slot: UOp.from_buffer(Buffer(_device(spec["device"], device_map), spec["numel"] * _dtype(spec["dtype"]).itemsize).ensure_allocated(),
                                        _dtype(spec["dtype"])) for slot, spec in inputs.items()}
     input_uops = tuple(stand_ins.get(slot, next(iter(stand_ins.values()), None)) for slot in range(max(stand_ins, default=-1) + 1))
-    linear = jit.compile_linear(UOp(Ops.LINEAR, src=tuple(calls)), beam=0, input_uops=input_uops, cache=False)  # ty: ignore[invalid-argument-type]
+    linear = UOp(Ops.LINEAR, src=tuple(calls))
+    held = tuple(u for u in linear.toposort() if u.op is Ops.BUFFER)
+    linear = linear.substitute({u: u.as_extern(len(input_uops) + i) for i, u in enumerate(held)}, walk=True)
+    linear = compile_linear(linear, beam=0, cache=False)
 
     returned = [Tensor(argument(t)).reshape(tuple(t["shape"])) for t in header["returns"]["tensors"]]
     ret = {"NoneType": None, "Tensor": returned[0] if returned else None, "tuple": tuple(returned), "list": returned}[header["returns"]["kind"]]
-    super().__init__(jit.CapturedJit(ret, linear, header["input_names"], []), header["input_names"], buffers)
+    super().__init__(jit.CapturedJit(ret, linear, held, header["input_names"], [], {}), header["input_names"], buffers)
 
     if not verify or not (check := header.get("check")):
       return

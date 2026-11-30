@@ -12,15 +12,15 @@ from openpilot.selfdrive.modeld.plain_jit import Blob, flatten
 
 @contextmanager
 def record_kernel_linear():
+  import tinygrad.codegen.compile as compile
   import tinygrad.engine.jit as jit
-  import tinygrad.engine.realize as realize
-  recorded, hcq_compile, compile_linear = [], realize.hcq_compile, jit.compile_linear
+  recorded, hcq_compile, compile_linear = [], compile.hcq_compile, compile.compile_linear
 
   def recording_compile_linear(*args, **kwargs):
-    with mock.patch.object(realize, "hcq_compile", lambda linear, *a, **k: (linear.src and recorded.append(linear), hcq_compile(linear, *a, **k))[1]):
+    with mock.patch.object(compile, "hcq_compile", lambda linear, *a, **k: (linear.src and recorded.append(linear), hcq_compile(linear, *a, **k))[1]):
       return compile_linear(*args, **kwargs)
 
-  with mock.patch.object(jit, "compile_linear", recording_compile_linear):
+  with mock.patch.object(compile, "compile_linear", recording_compile_linear), mock.patch.object(jit, "compile_linear", recording_compile_linear):
     yield recorded
 
 
