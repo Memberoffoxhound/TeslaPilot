@@ -43,6 +43,7 @@ class Nav2PilotRouteEngine(RouteEngine):
     # upstream's choice, used while no token is saved from the phone
     self.upstream_mapbox_token = self.mapbox_token
     self.upstream_mapbox_host = self.mapbox_host
+    self.upstream_api = self.api
 
   def select_mapbox_token(self):
     # Before each route request: the token saved from the phone, which can change while navd runs.
@@ -50,9 +51,11 @@ class Nav2PilotRouteEngine(RouteEngine):
     if saved_token:
       self.mapbox_token = saved_token
       self.mapbox_host = MAPBOX_HOST
+      self.api = None
     else:
       self.mapbox_token = self.upstream_mapbox_token
       self.mapbox_host = self.upstream_mapbox_host
+      self.api = self.upstream_api
 
   def recompute_route(self, gps_ok: bool):
     if self.last_position is None:
