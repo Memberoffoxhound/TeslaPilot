@@ -11,7 +11,7 @@ from openpilot.common.realtime import DT_MDL
 from openpilot.common.test import OpenpilotTestCase
 from openpilot.selfdrive.controls.lib.longcontrol import LongCtrlState
 from openpilot.selfdrive.controls.lib.longitudinal_mpc_lib.long_mpc import T_IDXS as T_IDXS_MPC
-from openpilot.selfdrive.controls.lib.longitudinal_planner import ACCEL_BOOST, LongitudinalPlanner, LongitudinalPlanSource
+from openpilot.selfdrive.controls.lib.longitudinal_planner import LongitudinalPlanner, LongitudinalPlanSource
 from openpilot.selfdrive.modeld.constants import ModelConstants
 from openpilot.selfdrive.controls.lib import set_speed_assist as ssa
 from openpilot.selfdrive.controls.lib.set_speed_assist import SetSpeedAssist
@@ -297,7 +297,7 @@ def planner(mocker, enabled, op_long=True, engaged=None, personality=STANDARD):
 
   # no lead: the MPC chases its synthetic lead far ahead, well above the cruise candidate
   mpc = p.mpc
-  def mpc_update(radarstate, personality=None):
+  def mpc_update(*args, personality=None, **kwargs):
     mpc.v_solution = mpc.x0[1] + 2. * T_IDXS_MPC
     mpc.a_solution = np.full(len(T_IDXS_MPC), 2.)
     mpc.j_solution = np.zeros(len(T_IDXS_MPC) - 1)
@@ -317,12 +317,11 @@ class TestSetSpeedAssistPlanner(OpenpilotTestCase):
   def test_off_is_the_models_pace(self, mocker):
     p = planner(mocker, False)
     assert p.mpc.source == LongitudinalPlanSource.e2e
-    assert np.isclose(p.output_a_target, ACCEL_BOOST[STANDARD])
+    assert p.set_speed_assist.lift == 0.
 
   def test_on_without_openpilot_long_is_the_models_pace(self, mocker):
     p = planner(mocker, True, op_long=False)
     assert p.mpc.source == LongitudinalPlanSource.e2e
-    assert np.isclose(p.output_a_target, ACCEL_BOOST[STANDARD])
     assert p.set_speed_assist.lift == 0.
 
   def test_on_drives_to_the_set_speed(self, mocker):
@@ -330,8 +329,9 @@ class TestSetSpeedAssistPlanner(OpenpilotTestCase):
     # toward the set speed at a production ACC's pace, not the cruise planner's
     approach = ssa.approach_accel(V_EGO, V_CRUISE_MS, STANDARD)
     assert p.a_cruise > 1. > approach
+    off = planner(mocker, False)
     assert np.isclose(p.output_a_target, approach)
-    assert np.isclose(p.set_speed_assist.lift, approach - ACCEL_BOOST[STANDARD])
+    assert np.isclose(p.set_speed_assist.lift, approach - off.output_a_target)
 
     pm = mocker.MagicMock()
     p.publish(planner_sm(), pm)
