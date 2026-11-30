@@ -70,21 +70,6 @@ def test_progress_and_drops():
   assert p == ('join', 0.0, 'linking, check cable or app (3 drops)')
 
 
-def test_model_info():
-  small, big = 'built-in', 'Cinque Terre'
-  j = SimpleNamespace(active_model='Tomb Raider', progress=None, standin=None, port_state='connected', transport='x')
-  assert al.model_info(j, 'active', False, small, big) == ('tomb raider', 'big model', 'cinque terre')
-  assert al.model_info(j, 'waiting', False, small, big)[0] == 'built-in'
-  assert al.model_info(j, 'loading', False, small, big)[2] == 'getting ready'
-  assert al.model_info(j, 'failed', False, small, big)[2] == 'unavailable'
-  j.progress = {'stage': 'download', 'frac': 0.42, 'msg': 'downloading'}
-  assert al.model_info(j, 'loading', False, small, big)[2] == 'downloading 42%'
-  j.progress, j.standin = None, 'Old Model'
-  assert al.model_info(j, 'ready', False, small, big)[2] == 'old model for now'
-  assert al.model_info(None, 'disconnected', False, small, big) == ('built-in', 'big model', 'cinque terre')
-  assert al.model_info(object(), 'active', False, small, big)[0] == 'built-in'   # never raises
-
-
 def test_ui_does_not_guess_a_chestnut_from_a_cable():
   ui = (UI / 'ui_state.py').read_text()
   modeld = (UI.parent / 'modeld/modeld.py').read_text()

@@ -67,46 +67,5 @@ def big_model_progress(jetlink=None, progress=None) -> tuple[str, float, str] | 
   return stage, frac, msg
 
 
-def standin_model(jetlink=None, chestnut_present: bool | None = None) -> str | None:
-  if jetlink is None:
-    jetlink = ui_state.jetlink
-  if chestnut_present is None:
-    chestnut_present = ui_state.chestnut_present
-  return None if chestnut_present else getattr(jetlink, 'standin', None)
-
-
-def big_model_state(chestnut_state: str) -> str | None:
-  return {'uncompiled': 'failed', 'failed': 'failed', 'loading': 'loading', 'waiting': 'ready'}.get(chestnut_state)
-
-
-def model_info(jetlink=None, chestnut_state: str | None = None, chestnut_present: bool | None = None,
-               small_name: str = "built-in", big_name: str = "default", progress=None) -> tuple[str, str, str]:
-  """(active model, info header, info text) for the models panel."""
-  try:
-    if jetlink is None:
-      jetlink = ui_state.jetlink
-    if chestnut_state is None:
-      chestnut_state = ui_state.chestnut_state.value
-    if chestnut_present is None:
-      chestnut_present = ui_state.chestnut_present
-    carry = None
-    if not chestnut_present and chestnut_state == 'active' and jetlink is not None:
-      carry = jetlink.active_model
-    active_text = (carry or small_name).lower()
-    provisioning = big_model_progress(jetlink, progress)
-    if provisioning is not None:
-      stage, frac, msg = provisioning
-      if stage == 'failed':
-        return active_text, "big model", msg or "unavailable"
-      detail = msg or stage
-      return active_text, "big model", f"{detail} {frac * 100:.0f}%" if frac > 0 else detail
-    if standin := standin_model(jetlink, chestnut_present):
-      return active_text, "big model", f"{standin.lower()} for now"
-    state = big_model_state(chestnut_state)
-    if state == 'failed':
-      return active_text, "big model", "unavailable"
-    if state == 'loading':
-      return active_text, "big model", "getting ready"
-    return active_text, "big model", big_name.lower()
-  except Exception:
-    return small_name.lower(), "big model", big_name.lower()
+def standin_model() -> str | None:
+  return None if ui_state.chestnut_present else getattr(ui_state.jetlink, 'standin', None)
