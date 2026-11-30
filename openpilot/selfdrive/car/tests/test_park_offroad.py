@@ -116,7 +116,7 @@ def test_ignition_on_in_park_stays_onroad_until_the_car_leaves_park():
 def test_park_held_3s_goes_offroad():
   ctrl = po.ParkOffroad()
   t = drive_then_park(ctrl)
-  t, parked, flip = run(ctrl, t, 2.9, po.GEAR_P)
+  t, parked, _ = run(ctrl, t, 2.9, po.GEAR_P)
   assert not parked
   _, parked, _ = run(ctrl, t, 0.2, po.GEAR_P)
   assert parked

@@ -2,6 +2,7 @@
 as the onroad page's content while parked or off, slide back from home, brightness. No raylib window,
 no msgq: the real DriveSummaryCard and ParkView run against a fake ui_state and a fake clock."""
 import importlib
+import itertools
 import sys
 import types
 from pathlib import Path
@@ -135,7 +136,7 @@ def dsc(monkeypatch):
 def test_slide_in_smooth_no_overshoot(dsc):
   ys = [dsc.slide_y(i / FPS, 240) for i in range(FPS)]
   assert ys[0] == -240 and ys[1] < -0.8 * 240                     # starts fully above the screen
-  assert all(b >= a for a, b in zip(ys, ys[1:], strict=False))   # only ever moves down
+  assert all(b >= a for a, b in itertools.pairwise(ys))   # only ever moves down
   assert max(ys) == 0.0                                           # no overshoot
   n = next(i for i, y in enumerate(ys) if y == 0.0)
   assert 0.25 <= dsc.ENTER_S <= 0.3 and abs(n / FPS - dsc.ENTER_S) <= 1.5 / FPS

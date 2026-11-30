@@ -1,4 +1,3 @@
-#!/usr/bin/env python3
 # comma's navd (openpilot/selfdrive/navigation/navd.py, kept as in upstream) plus the waypoints of the NavDestination
 # param (see waypoints.py). Without waypoints it behaves exactly like upstream: the methods hand over to RouteEngine.
 #

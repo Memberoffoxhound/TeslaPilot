@@ -1,4 +1,3 @@
-#!/usr/bin/env python3
 """TeslaPilot device web GUI: stats and screenshots. Stdlib only.
 
 Plain HTTP, no auth: anyone on the same network can use it. Defaults to 0.0.0.0:8089
@@ -127,7 +126,7 @@ class Handler(BaseHTTPRequestHandler):
     self._json(404, {"error": "not found"})
 
   def do_DELETE(self):
-    path, parts = self._route()
+    _, parts = self._route()
     if len(parts) == 3 and parts[:2] == ["api", "shots"]:
       return self._json(*self.app.delete(parts[2]))
     self._json(404, {"error": "not found"})

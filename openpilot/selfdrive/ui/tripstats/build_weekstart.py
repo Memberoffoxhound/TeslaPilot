@@ -1,4 +1,3 @@
-#!/usr/bin/env python3
 """Builds weekstart.json, the IANA zone -> first day of the week table tz.py reads. Dev only, not run on the device:
   uv pip install tzdata && python build_weekstart.py [weekData.json]
 

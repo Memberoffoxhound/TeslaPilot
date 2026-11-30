@@ -50,7 +50,7 @@ def run_until_start(dh, alc, frames=60, **kw):
 
 
 def test_start_delay_is_0_75_s(dh_module):
-  dh, alc = dh_module
+  _, alc = dh_module
   assert alc.START_DELAY == 0.75
 
 

@@ -1,4 +1,6 @@
 """tripstats recorder and card formatting. Pure, no raylib."""
+import itertools
+
 import pytest
 
 from openpilot.selfdrive.ui import tripstats as ts
@@ -56,7 +58,7 @@ ROUTE_95 = [(0.0, False, "disabled"), (25.5, True, "overriding"), (27.4, True, "
 
 def test_route_95_has_no_yellow():
   rec = rc.DriveRecorder()
-  for (t0, en, st), (t1, _, _) in zip(ROUTE_95[:-1], ROUTE_95[1:], strict=True):
+  for (t0, en, st), (t1, _, _) in itertools.pairwise(ROUTE_95):
     drive(rec, t1 - t0, 5.0, en, t0, state=st)
   runs = tc.timeline_runs(rec.timeline.codes())
   assert {r[0] for r in runs} == {rc.MANUAL, rc.ENGAGED, rc.OVERRIDE}

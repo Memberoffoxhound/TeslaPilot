@@ -8,6 +8,7 @@ Numbers from tripstats.view(): Day / Week include this trip.
 """
 from __future__ import annotations
 
+import itertools
 import time
 
 import raylib_nb as rl
@@ -177,7 +178,7 @@ class DriveSummaryCard:
       if x1 > x0:
         rl.draw_rectangle_rec(rl.Rectangle(x0, y, max(1, x1 - x0), h), RUN_COLS[st])
     # connect's status gradient over the runs, darker toward the bottom
-    for (f0, c0), (f1, c1) in zip(SHADE_STOPS[:-1], SHADE_STOPS[1:], strict=True):
+    for (f0, c0), (f1, c1) in itertools.pairwise(SHADE_STOPS):
       y0, y1 = round(y + h * f0), round(y + h * f1)
       if y1 > y0:
         rl.draw_rectangle_gradient_v(int(x + r), y0, int(w - 2 * r), y1 - y0, c0, c1)

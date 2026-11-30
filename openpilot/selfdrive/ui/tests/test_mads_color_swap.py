@@ -1,4 +1,5 @@
 # MADS steering alone: lane lines and path trade colors, with a fade
+import itertools
 import json
 import os
 import subprocess
@@ -173,7 +174,7 @@ def test_swap_fades_both_ways(probe):
   fps = probe["fps"]
   for frames, up in ((probe["enter"], True), (probe["leave"], False)):
     sw = [f["swap"] for f in frames]
-    assert all(b > a for a, b in zip(sw, sw[1:], strict=False)) if up else all(b < a for a, b in zip(sw, sw[1:], strict=False))
+    assert all(b > a for a, b in itertools.pairwise(sw)) if up else all(b < a for a, b in itertools.pairwise(sw))
     tenth = sw[fps // 10 - 1]
     assert 0.3 < (tenth if up else 1 - tenth) < 0.7  # partway after 0.1 s
     half = sw[fps // 2 - 1]

@@ -1,3 +1,4 @@
+import itertools
 import numpy as np
 import raylib_nb as rl
 
@@ -112,7 +113,7 @@ class NavigationPanel(Widget):
       else:
         shape = [(-flip*9, 14), (-flip*9, -4), (-flip*2, -9), (flip*9, -9), (flip*3, -15), (flip*9, -9), (flip*3, -3)]
       points = [rl.Vector2(x + 31 + 1.4*px, y + NAV_ROW_CY + 1.4*py) for px, py in shape]
-      for a, b in zip(points[:-1], points[1:], strict=True):
+      for a, b in itertools.pairwise(points):
         rl.draw_line_ex(a, b, 7, _nav_accent())
       for point in points:
         rl.draw_circle_v(point, 3.5, _nav_accent())

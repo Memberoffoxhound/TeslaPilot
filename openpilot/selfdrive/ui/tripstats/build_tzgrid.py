@@ -1,4 +1,3 @@
-#!/usr/bin/env python3
 """Builds tzgrid.bin, the offline lat/lon -> IANA zone table tz.py reads. Dev only, not run on the device:
   uv pip install timezonefinder numpy && python build_tzgrid.py [step_deg]
 

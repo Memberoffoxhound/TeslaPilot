@@ -45,7 +45,7 @@ def test_question_no_stock_continues(prompt):
 
 
 def test_yes_picker_review(prompt):
-  p, ui, stack = prompt
+  p, _, stack = prompt
   p.tick()
   stack[-1].choices["yes"]()
   assert list(stack[-1].choices)[0].startswith("2026")
@@ -64,7 +64,7 @@ def test_route_end_cancels_and_no_reprompt(prompt):
 
 
 def test_known_car_and_stale_cp(prompt):
-  p, ui, stack = prompt
+  p, ui, _ = prompt
   ui.sm.recv_frame = {"carParams": 5}
   assert not p.tick()
   ui.sm.recv_frame = {"carParams": 20}

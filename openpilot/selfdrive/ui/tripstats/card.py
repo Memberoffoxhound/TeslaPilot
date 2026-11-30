@@ -1,6 +1,8 @@
 """Pure formatting for the drive summary card: show rule, stat columns, timeline runs, accent color."""
 from __future__ import annotations
 
+import itertools
+
 from openpilot.selfdrive.ui.tripstats.recorder import CODES, MANUAL
 from openpilot.selfdrive.ui.tripstats.store import engaged_pct
 
@@ -37,7 +39,7 @@ def column_slots(cols, avail: float, value_w, label_w, gap: float = COL_GAP) -> 
   def fits(n: int) -> bool:
     slot = avail / n
     ws = [max(vw, lw) for vw, lw in widths[:n]]
-    return (all((a + b) / 2 + gap <= slot for a, b in zip(ws, ws[1:], strict=False)) and
+    return (all((a + b) / 2 + gap <= slot for a, b in itertools.pairwise(ws)) and
             ws[0] <= slot and ws[-1] <= slot)
 
   n = len(cols)
