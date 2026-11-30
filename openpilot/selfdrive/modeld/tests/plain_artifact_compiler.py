@@ -12,15 +12,15 @@ from openpilot.selfdrive.modeld.plain_jit import Blob, flatten
 
 @contextmanager
 def record_kernel_linear():
-  import tinygrad.codegen.compile as compile
+  import tinygrad.codegen.compile as tg_compile
   import tinygrad.engine.jit as jit
-  recorded, hcq_compile, compile_linear = [], compile.hcq_compile, compile.compile_linear
+  recorded, hcq_compile, compile_linear = [], tg_compile.hcq_compile, tg_compile.compile_linear
 
   def recording_compile_linear(*args, **kwargs):
-    with mock.patch.object(compile, "hcq_compile", lambda linear, *a, **k: (linear.src and recorded.append(linear), hcq_compile(linear, *a, **k))[1]):
+    with mock.patch.object(tg_compile, "hcq_compile", lambda linear, *a, **k: (linear.src and recorded.append(linear), hcq_compile(linear, *a, **k))[1]):
       return compile_linear(*args, **kwargs)
 
-  with mock.patch.object(compile, "compile_linear", recording_compile_linear), mock.patch.object(jit, "compile_linear", recording_compile_linear):
+  with mock.patch.object(tg_compile, "compile_linear", recording_compile_linear), mock.patch.object(jit, "compile_linear", recording_compile_linear):
     yield recorded
 
 
@@ -32,11 +32,11 @@ def capture_frame(jit, kwargs: dict, output_container: str | None = None):
   return {"inputs": inputs, "outputs": [tensor.numpy().copy() for tensor in outputs], "output_container": output_container}, result
 
 
-def kernel_signature(ast, elf) -> list:
+def kernel_signature(ast, elf=None) -> list:
   from tinygrad.dtype import AddrSpace
   if hasattr(ast, "kernel_params"):
     if any(p.arg.addrspace is AddrSpace.ALU for p in ast.kernel_params):
-      raise ValueError(f"{elf.name} takes a variable, which plain artifacts don't support")
+      raise ValueError(f"{ast.src[0].arg.name} takes a variable, which plain artifacts don't support")
     compact = {slot: i for i, slot in enumerate(ast.arg.globals)}
     return [[p.arg.name, compact[p.arg.slot], repr(p.dtype), [int(x) for x in p._shape]] for p in ast.kernel_params]
   if not all(isinstance(slot, int) for _, slot, _, _ in elf.signature):
@@ -72,10 +72,11 @@ def serialize_jit(jit, kernel_linear, check: dict | None = None) -> tuple[dict, 
   for call in kernel_linear.src:
     ast, arguments = call.src[0], [describe(argument) for argument in call.src[1:]]
     if ast.op is Ops.PROGRAM:
-      elf, info = ast.to_elf(), ast.arg
-      global_size, local_size = info.launch_dims({})
-      calls.append({"kind": "program", "name": elf.name, "lib": blob.add(bytes(elf.lib)), "target": dataclasses.asdict(elf.target),
-                    "signature": kernel_signature(ast, elf),
+      # compiled PROGRAM is SINK+LINEAR+SOURCE+BINARY; BINARY.arg is the lib
+      info, name, lib = ast.arg, ast.src[0].arg.name, ast.src[-1].arg
+      global_size, local_size = info.launch_dims(call)
+      calls.append({"kind": "program", "name": name, "lib": blob.add(bytes(lib)), "target": dataclasses.asdict(info.target),
+                    "signature": kernel_signature(ast),
                     "global_size": [int(x) for x in global_size], "local_size": [int(x) for x in local_size],
                     "globals": list(info.globals), "outs": list(info.outs), "ins": list(info.ins), "args": arguments})
       outs, ins = info.outs, info.ins
