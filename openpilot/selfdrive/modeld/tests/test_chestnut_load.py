@@ -51,14 +51,14 @@ class _State:
 def test_falls_back_to_bundled(monkeypatch):
   monkeypatch.setattr(modeld, 'chestnut_pkls', lambda: ['dl', 'bundled'])
   st = _State({'dl'})
-  m = modeld.load_chestnut(None, 1928, 1208, st)
+  m = modeld.load_chestnut(1928, 1208, st)
   assert m.path == 'bundled'
   assert st.tried == ['dl', 'bundled', 'warm']
 
 
 def test_none_when_all_fail(monkeypatch):
   monkeypatch.setattr(modeld, 'chestnut_pkls', lambda: ['dl'])
-  assert modeld.load_chestnut(None, 1928, 1208, _State({'dl'})) is None
+  assert modeld.load_chestnut(1928, 1208, _State({'dl'})) is None
 
 
 def test_bundled_warps_are_real():

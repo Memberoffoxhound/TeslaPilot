@@ -256,7 +256,7 @@ def chestnut_pkls() -> list:
   return [p for p in (big_model_file(), modeld_pkl_path(True) if chestnut_compiled() else None) if p is not None]
 
 
-def load_chestnut(params, cam_w, cam_h, model_state=None):
+def load_chestnut(cam_w, cam_h, model_state=None):
   model_state = model_state or ModelState
   for pkl in chestnut_pkls():
     try:
@@ -320,7 +320,7 @@ def main(demo=False):
       except Exception:
         cloudlog.exception("big model load failed")
         return
-      big_model = load_chestnut(params, cam_w, cam_h)
+      big_model = load_chestnut(cam_w, cam_h)
     loader = threading.Thread(target=load_big, daemon=True)
     loader.start()
     loader.join(BIG_MODEL_TIMEOUT)
@@ -476,7 +476,6 @@ def main(demo=False):
       # fallback to small model
       cloudlog.exception("big model failed, fall back to small")
       params.put_bool("ChestnutActive", False)
-      assert small_model is not None
       model = small_model
       assert model is not None
       if chestnut_state is not None:
