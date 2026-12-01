@@ -1,5 +1,5 @@
-"""tripstats store and UI hook: days, Sunday weeks, streaks, pruning, a bad param, the stale-clock guard,
-device-local days in more than one zone, and a drive ending by Park (Tesla) or by ignition (everything else)."""
+# tripstats store and UI hook: days, Sunday weeks, streaks, pruning, a bad param, the stale-clock guard,
+# device-local days in more than one zone, and a drive ending by Park (Tesla) or by ignition (everything else).
 import ast
 import json
 import types
@@ -209,7 +209,7 @@ class Params:
 
 
 class World:
-  """The UI process: a fake ui_state and clocks driving tripstats.tick()."""
+  # The UI process: a fake ui_state and clocks driving tripstats.tick().
 
   def __init__(self, monkeypatch, tmp_path, start=None, valid=True):
     self.mono = 100.0
@@ -226,7 +226,7 @@ class World:
     self.restart(monkeypatch)
 
   def restart(self, monkeypatch):
-    """A new UI process: nothing in memory, only the param."""
+    # A new UI process: nothing in memory, only the param.
     monkeypatch.setattr(ts, "live", ts.DriveRecorder())
     monkeypatch.setattr(ts, "_data", None)
     monkeypatch.setattr(ts, "_held", [])
@@ -254,7 +254,7 @@ class World:
 
 
 def test_ignition_path_card_at_offroad_edge_then_stored(monkeypatch, tmp_path):
-  """Any car with an ignition switch: started drops at ignition off; the card is due at that edge."""
+  # Any car with an ignition switch: started drops at ignition off; the card is due at that edge.
   w = World(monkeypatch, tmp_path)
   w.run(1, started=True)
   w.run(100, v=20.0, engaged=True)                     # 2000 m engaged
@@ -274,8 +274,8 @@ def test_ignition_path_card_at_offroad_edge_then_stored(monkeypatch, tmp_path):
 
 
 def test_tesla_park_path_card_at_park_while_still_onroad(monkeypatch, tmp_path):
-  """Tesla keeps ignition on in Park: started only drops when parkd's ParkOffroadState reaches PARKED
-  (hardwared's not_parked). The card is up at the first Park sample, while still onroad and stopped."""
+  # Tesla keeps ignition on in Park: started only drops when parkd's ParkOffroadState reaches PARKED
+  # (hardwared's not_parked). The card is up at the first Park sample, while still onroad and stopped.
   w = World(monkeypatch, tmp_path)
   w.run(1, started=True)
   w.run(60, v=25.0, engaged=True)
@@ -343,8 +343,8 @@ def test_web_gui_reads_the_same_numbers(monkeypatch, tmp_path):
 # -- portability ---------------------------------------------------------------------------
 
 def test_module_is_brand_free_and_light():
-  """No car brand, fork, raylib or hard-coded zone in the module; openpilot imports only from common and
-  itself, plus cereal (lazily) to read the GPS fix in tz.py."""
+  # No car brand, fork, raylib or hard-coded zone in the module; openpilot imports only from common and
+  # itself, plus cereal (lazily) to read the GPS fix in tz.py.
   allowed = ("openpilot.common.constants", "openpilot.common.params_compat", "openpilot.common.time_helpers", "openpilot.common.swaglog",
              "openpilot.selfdrive.ui.tripstats", "openpilot.selfdrive.ui.layouts.settings.common")  # theme: optional, in a try
   for f in sorted(PKG.glob("*.py")):

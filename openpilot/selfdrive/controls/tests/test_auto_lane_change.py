@@ -1,5 +1,5 @@
-"""Nudgeless auto lane change: the lane change starts START_DELAY (0.75 s)
-after the blinker, never sooner, and blind spot / brake still hold it."""
+# Nudgeless auto lane change: the lane change starts START_DELAY (0.75 s)
+# after the blinker, never sooner, and blind spot / brake still hold it.
 import sys
 import types
 from types import SimpleNamespace

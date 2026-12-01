@@ -1,6 +1,6 @@
-"""Park-offroad (park_offroad.py): DI_gear decoding on real CAN fixtures, the
-Park hold / D-R return state machine, ignition, Summon, CAN loss, and the
-hardwared / manager / params hooks."""
+# Park-offroad (park_offroad.py): DI_gear decoding on real CAN fixtures, the
+# Park hold / D-R return state machine, ignition, Summon, CAN loss, and the
+# hardwared / manager / params hooks.
 import gzip
 import re
 from pathlib import Path
@@ -57,7 +57,7 @@ def frame_286(autopark):
 
 
 def run(ctrl, t0, seconds, gear, ignition=True, engaged=False, autopark=None, dt=0.05, cam_stopped=True):
-  """Feed synthetic 20 Hz samples; returns (end time, parked at end, first time parked flipped)."""
+  # Feed synthetic 20 Hz samples; returns (end time, parked at end, first time parked flipped).
   t, flip, start = t0, None, ctrl.parked
   while t < t0 + seconds - 1e-9:
     frames = [frame_118(gear)] if gear is not None else []
@@ -240,7 +240,7 @@ def test_real_can_returns_onroad(name, return_gear):
 
 
 def test_real_can_park_then_hold():
-  """route02_start: P for one frame, then R. Never parks in a fresh ignition cycle; armed after R."""
+  # route02_start: P for one frame, then R. Never parks in a fresh ignition cycle; armed after R.
   ctrl = po.ParkOffroad()
   for ts, batch in packets(load("tesla_tacc_route02_start.csv.gz"), every=1):
     g, ap = po.sample_batch(batch)
@@ -262,7 +262,7 @@ def test_real_ignition_cycle_clears_latch_and_next_ignition_is_todays_behavior()
 
 
 def test_ignition_can_blip_never_ends_the_latch():
-  """Tesla stays in power state DRIVE in Park: an ignitionCan dropout + return must not go onroad."""
+  # Tesla stays in power state DRIVE in Park: an ignitionCan dropout + return must not go onroad.
   ctrl = po.ParkOffroad()
   t = drive_then_park(ctrl)
   t, parked, _ = run(ctrl, t, 4.0, po.GEAR_P)
@@ -320,7 +320,7 @@ def test_autopark_hold_bridges_10hz_di_state():
 
 
 def test_step_aside_flag_is_independent(tmp_path):
-  """Stepped aside (FSD) or not, park-offroad only reads gear: both leave the relay open."""
+  # Stepped aside (FSD) or not, park-offroad only reads gear: both leave the relay open.
   params = FakeParams(tmp_path, {"ParkOffroad": True, "ParkOffroadState": po.PARKED, "TeslaSteppedAside": True, "CarParams": cp_bytes()})
   assert po.not_parked(params) is False
   params.d["TeslaSteppedAside"] = False
@@ -522,9 +522,9 @@ class StopLoop(Exception):
 
 
 def test_parkd_main_loop_smoke(monkeypatch, tmp_path):
-  """Runs park_offroad.main() against fake msgq sockets. The "world" step mirrors hardwared
-  (onroad = ignition and not_parked(params)) and manager/loggerd (each offroad -> onroad edge starts
-  a new route), so it checks what the device does, not just the state machine."""
+  # Runs park_offroad.main() against fake msgq sockets. The "world" step mirrors hardwared
+  # (onroad = ignition and not_parked(params)) and manager/loggerd (each offroad -> onroad edge starts
+  # a new route), so it checks what the device does, not just the state machine.
   import sys
   import types
   from types import SimpleNamespace

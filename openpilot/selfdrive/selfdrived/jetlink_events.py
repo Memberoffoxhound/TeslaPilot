@@ -1,8 +1,6 @@
-"""
-Jetlink's onroad events: a big model that joins mid-drive. Ported from zoompilot develop 632b0b0
-(sunnypilot/selfdrive/selfdrived/accelerator_events.py:32-70) onto Highland's native events.
-Nothing here disengages. With Jetlink off at start, swap_events() is None and update() is a no-op.
-"""
+# Jetlink's onroad events: a big model that joins mid-drive. Ported from zoompilot develop 632b0b0
+# (sunnypilot/selfdrive/selfdrived/accelerator_events.py:32-70) onto Highland's native events.
+# Nothing here disengages. With Jetlink off at start, swap_events() is None and update() is a no-op.
 from openpilot.cereal import log
 from openpilot.common.realtime import DT_CTRL
 from openpilot.selfdrive import jetlink_adapter
@@ -20,11 +18,11 @@ class JetlinkEvents:
 
   @property
   def settling(self) -> bool:
-    """Within a second of the big model swapping in or handing back."""
+    # Within a second of the big model swapping in or handing back.
     return self.swap is not None and self.swap.settling
 
   def update(self, sm, in_control: bool, events) -> None:
-    """in_control: selfdrived's enabled, what the swap gate waits on."""
+    # in_control: selfdrived's enabled, what the swap gate waits on.
     if self.swap is None:
       return
     fresh = sm.seen['modelV2'] and sm.alive['modelV2'] and sm.valid['modelV2']

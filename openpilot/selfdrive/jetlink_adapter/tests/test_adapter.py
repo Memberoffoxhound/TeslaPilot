@@ -1,7 +1,6 @@
-"""Highland's Jetlink adapter: matches zoompilot develop's thin Stock/Hooks
-module (API 4). Off means off, conformance, and the interface jetlink holds
-the adapter to.
-"""
+# Highland's Jetlink adapter: matches zoompilot develop's thin Stock/Hooks
+# module (API 4). Off means off, conformance, and the interface jetlink holds
+# the adapter to.
 import importlib
 import re
 import subprocess

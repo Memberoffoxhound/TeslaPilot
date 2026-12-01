@@ -1,24 +1,20 @@
-"""Tesla park-offroad (ParkOffroad toggle, default off): offroad in Park, back onroad on R/D.
-
-  * One output, ParkOffroadState: NONE, PARKING (in Park, armed, not engaged: offroad in
-    PARK_HOLD_S unless it leaves Park) or PARKED. hardwared's "not_parked" condition takes the device
-    offroad the normal way on PARKED (NO_OUTPUT, relay open); the UI reads the same param.
-    It can only make the device offroad, never onroad, and sends nothing.
-  * Arms once this ignition cycle has seen R or D.
-  * Latched, only R or D returns onroad (a new route); N stays offroad. Tesla keeps ignitionCan on
-    in Park, so ignition staying on or blipping never restarts onroad. Only ignition off for
-    IGN_OFF_CLEAR_S clears the latch.
-  * Summon/Autopark (DI_autoparkState active) never returns onroad.
-  * No gear frames for CAN_TIMEOUT_S while latched: clear and stay disarmed until the next
-    ignition cycle, so it's never stuck offroad.
-
-Bus 0, checksum = sum of address bytes + data[1:]:
-  0x118 DI_systemStatus 100 Hz: DI_gear = (dat[2] >> 5) & 7  (1 P, 2 R, 3 N, 4 D, 0 invalid, 7 SNA)
-  0x286 DI_state 10 Hz: DI_autoparkState = (dat[3] >> 1) & 0xF
-The panda forwards bus 0 in every safety mode, including NO_OUTPUT.
-
-No openpilot imports at the top level, so it unit-tests without a build.
-"""
+# Tesla park-offroad (ParkOffroad toggle, default off): offroad in Park, back onroad on R/D.
+#   * One output, ParkOffroadState: NONE, PARKING (in Park, armed, not engaged: offroad in
+#     PARK_HOLD_S unless it leaves Park) or PARKED. hardwared's "not_parked" condition takes the device
+#     offroad the normal way on PARKED (NO_OUTPUT, relay open); the UI reads the same param.
+#     It can only make the device offroad, never onroad, and sends nothing.
+#   * Arms once this ignition cycle has seen R or D.
+#   * Latched, only R or D returns onroad (a new route); N stays offroad. Tesla keeps ignitionCan on
+#     in Park, so ignition staying on or blipping never restarts onroad. Only ignition off for
+#     IGN_OFF_CLEAR_S clears the latch.
+#   * Summon/Autopark (DI_autoparkState active) never returns onroad.
+#   * No gear frames for CAN_TIMEOUT_S while latched: clear and stay disarmed until the next
+#     ignition cycle, so it's never stuck offroad.
+# Bus 0, checksum = sum of address bytes + data[1:]:
+#   0x118 DI_systemStatus 100 Hz: DI_gear = (dat[2] >> 5) & 7  (1 P, 2 R, 3 N, 4 D, 0 invalid, 7 SNA)
+#   0x286 DI_state 10 Hz: DI_autoparkState = (dat[3] >> 1) & 0xF
+# The panda forwards bus 0 in every safety mode, including NO_OUTPUT.
+# No openpilot imports at the top level, so it unit-tests without a build.
 from __future__ import annotations
 
 import functools
@@ -55,7 +51,7 @@ def _checksum_ok(addr: int, dat: bytes) -> bool:
 
 
 def decode_gear(addr: int, bus: int, dat: bytes) -> int | None:
-  """DI_gear from a bus-0 0x118 frame; None for other frames, bad checksums, invalid/SNA."""
+  # DI_gear from a bus-0 0x118 frame; None for other frames, bad checksums, invalid/SNA.
   if addr != ADDR_DI_SYSTEM_STATUS or bus != PARTY_BUS or not _checksum_ok(addr, dat):
     return None
   gear = (dat[2] >> 5) & 0x7
@@ -69,7 +65,7 @@ def decode_autopark(addr: int, bus: int, dat: bytes) -> int | None:
 
 
 def sample(frames) -> tuple[int | None, int | None]:
-  """(gear, autopark) from one can packet's (address, bus, data) frames; first valid of each."""
+  # (gear, autopark) from one can packet's (address, bus, data) frames; first valid of each.
   gear = autopark = None
   for addr, bus, dat in frames:
     gear = decode_gear(addr, bus, dat) if gear is None else gear
@@ -88,7 +84,7 @@ def sample_batch(packets) -> tuple[int | None, int | None]:
 
 
 class ParkOffroad:
-  """Pure state machine. update() returns True while the device should be offroad for Park."""
+  # Pure state machine. update() returns True while the device should be offroad for Park.
 
   def __init__(self) -> None:
     self._reset()
@@ -220,7 +216,7 @@ def _brand_of(raw: bytes) -> str:
 
 
 def brand(params, key: str = "CarParams") -> str:
-  """brand from a CarParams param, '' when unset or unreadable."""
+  # brand from a CarParams param, '' when unset or unreadable.
   try:
     raw = get(params, key)
     return _brand_of(bytes(raw)) if raw else ""
@@ -229,13 +225,13 @@ def brand(params, key: str = "CarParams") -> str:
 
 
 def not_parked(params) -> bool:
-  """hardwared onroad condition. True (no effect) unless on a Tesla, the toggle is on and parkd says parked."""
+  # hardwared onroad condition. True (no effect) unless on a Tesla, the toggle is on and parkd says parked.
   return not (enabled(params) and get_state(params) == PARKED and brand(params) == "tesla")
 
 
 class OffroadTimer:
-  """hardwared: after a park-offroad, restart off_ts at ignition off, so time sat in Park
-  doesn't count toward the shutdown delays."""
+  # hardwared: after a park-offroad, restart off_ts at ignition off, so time sat in Park
+  # doesn't count toward the shutdown delays.
 
   def __init__(self) -> None:
     self.reset()
@@ -254,7 +250,7 @@ class OffroadTimer:
 
 
 def should_run(started: bool, params, CP) -> bool:
-  """process_config: parkd runs onroad and offroad while the toggle is on."""
+  # process_config: parkd runs onroad and offroad while the toggle is on.
   return CP is not None and CP.brand == "tesla" and enabled(params)
 
 

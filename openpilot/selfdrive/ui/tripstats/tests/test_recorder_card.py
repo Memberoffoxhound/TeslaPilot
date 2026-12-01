@@ -1,4 +1,4 @@
-"""tripstats recorder and card formatting. Pure, no raylib."""
+# tripstats recorder and card formatting. Pure, no raylib.
 import itertools
 
 import pytest
@@ -123,7 +123,7 @@ def test_recorder_distance_engaged_best_stretch():
 
 
 def test_short_offroad_gap_is_the_same_drive():
-  """A ~1 s onroad cycle (step-aside) must not end the drive and use up the card."""
+  # A ~1 s onroad cycle (step-aside) must not end the drive and use up the card.
   rec = rc.DriveRecorder()
   t = drive(rec, 60, 20.0, True, 0.0, drive_id="r1")         # 1200 m
   for k in range(int(1.0 / 0.05)):                            # 1 s offroad

@@ -130,7 +130,7 @@ def _rpy_lines(roll: float, pitch: float, yaw: float) -> tuple[str, str, str]:
 
 
 def calib_button_value(params: Params | None = None, compact: bool = False) -> str:
-  """Live roll/pitch/yaw for Reset Calibration. compact=True is three lines for C4."""
+  # Live roll/pitch/yaw for Reset Calibration. compact=True is three lines for C4.
   params = params or Params()
   calib_bytes = params.get("CalibrationParams")
   if not calib_bytes:

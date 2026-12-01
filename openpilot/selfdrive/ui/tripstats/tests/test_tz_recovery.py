@@ -1,5 +1,5 @@
-"""Time zone (offline GPS lookup, then the system zone), stamped drives that don't move when the zone does,
-power-loss recovery at the last stamp, and the last trip summary card's shown flag."""
+# Time zone (offline GPS lookup, then the system zone), stamped drives that don't move when the zone does,
+# power-loss recovery at the last stamp, and the last trip summary card's shown flag.
 from datetime import UTC, datetime
 from zoneinfo import ZoneInfo
 

@@ -1,8 +1,6 @@
-"""Params access for ports whose prebuilt library does not know the new keys.
-
-Unknown keys use raw files in params.cc's byte format. Standard library only,
-so card can import the Tesla helpers without heavy dependencies.
-"""
+# Params access for ports whose prebuilt library does not know the new keys.
+# Unknown keys use raw files in params.cc's byte format. Standard library only,
+# so card can import the Tesla helpers without heavy dependencies.
 import json
 import os
 
@@ -32,7 +30,7 @@ def is_set(params, key: str) -> bool:
 
 
 def get(params, key: str):
-  """params.get with its default, the raw file's bytes for an unknown key, None when unreadable."""
+  # params.get with its default, the raw file's bytes for an unknown key, None when unreadable.
   if not _known(params, key):
     try:
       with open(_path(params, key), "rb") as f:

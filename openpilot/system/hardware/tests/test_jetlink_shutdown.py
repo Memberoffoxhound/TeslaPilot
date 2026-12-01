@@ -1,5 +1,5 @@
-"""hardwared's Jetlink lines (jetlink_power.py): the accelerator's power-off
-on shutdown, the startup block while it runs, and the offroad alert."""
+# hardwared's Jetlink lines (jetlink_power.py): the accelerator's power-off
+# on shutdown, the startup block while it runs, and the offroad alert.
 import json
 import re
 from pathlib import Path

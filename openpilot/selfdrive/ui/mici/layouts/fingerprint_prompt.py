@@ -1,4 +1,4 @@
-"""Learn a Tesla EPS reply from an unrecognized, passive drive."""
+# Learn a Tesla EPS reply from an unrecognized, passive drive.
 from opendbc.car.tesla.fingerprint_overlay import catalog
 from openpilot.selfdrive.car.local_fingerprints import save
 from openpilot.system.ui.lib.application import gui_app

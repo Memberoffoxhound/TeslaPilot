@@ -1,7 +1,7 @@
-"""The Jetlink status display, as zoompilot's: the chestnut icons driven by
-jetlink's Status.icon() (ui_state._jetlink_state), and the models panel's lines
-(selfdrive/ui/accelerator_link.py). ui_state needs raylib, so its ChestnutState
-values are read from the source."""
+# The Jetlink status display, as zoompilot's: the chestnut icons driven by
+# jetlink's Status.icon() (ui_state._jetlink_state), and the models panel's lines
+# (selfdrive/ui/accelerator_link.py). ui_state needs raylib, so its ChestnutState
+# values are read from the source.
 import ast
 import itertools
 from pathlib import Path

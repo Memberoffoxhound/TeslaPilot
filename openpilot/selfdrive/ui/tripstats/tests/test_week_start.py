@@ -1,5 +1,5 @@
-"""Where the week starts: the country of the GPS zone (CLDR), Sunday with no zone, and the current week rule
-applied to stored days without moving any of them."""
+# Where the week starts: the country of the GPS zone (CLDR), Sunday with no zone, and the current week rule
+# applied to stored days without moving any of them.
 import copy
 import importlib.util
 import json
@@ -39,7 +39,7 @@ def test_missing_table_is_sunday(monkeypatch):
 
 
 def test_table_matches_the_grid():
-  """Every zone weekstart.json names is one tzgrid.bin can return, and the file stays tiny."""
+  # Every zone weekstart.json names is one tzgrid.bin can return, and the file stays tiny.
   t = json.loads(tz.WEEK.read_text())
   grid = set(json.loads(zlib.decompress(tz.GRID.read_bytes()).split(b"\n", 1)[0])["zones"])
   listed = [z for zs in t["zones"].values() for z in zs]
@@ -67,7 +67,7 @@ def test_saturday_week():
 
 
 def test_rule_change_rebuckets_but_never_moves_days():
-  """Cross from the US into Canada or Europe mid-week: days keep their dates, only the current week window moves."""
+  # Cross from the US into Canada or Europe mid-week: days keep their dates, only the current week window moves.
   d = fresh()
   for day in (24, 25, 26, 27, 28):                                     # Sat .. Wed, 100 m each
     d = add(d, drv(m=100.0), wall(2026, 10, day, 12))

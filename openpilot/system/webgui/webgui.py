@@ -1,8 +1,6 @@
-"""TeslaPilot device web GUI: stats and screenshots. Stdlib only.
-
-Plain HTTP, no auth: anyone on the same network can use it. Defaults to 0.0.0.0:8089
-(WEBGUI_HOST/WEBGUI_PORT). Reads car state; requests UI captures through files, not params.
-"""
+# TeslaPilot device web GUI: stats and screenshots. Stdlib only.
+# Plain HTTP, no auth: anyone on the same network can use it. Defaults to 0.0.0.0:8089
+# (WEBGUI_HOST/WEBGUI_PORT). Reads car state; requests UI captures through files, not params.
 from __future__ import annotations
 
 import json

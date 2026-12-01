@@ -1,11 +1,9 @@
-"""Builds weekstart.json, the IANA zone -> first day of the week table tz.py reads. Dev only, not run on the device:
-  uv pip install tzdata && python build_weekstart.py [weekData.json]
-
-First days come from Unicode CLDR supplemental weekData (firstDay by country; downloaded from cldr-json when no
-file is given). Countries come from tzdata's zone.tab, which gives every land zone exactly one country. Only zones
-in tzgrid.bin are listed, and only those that do not start on CLDR's world default (Monday). Zones that are not in
-zone.tab (the Etc/ ocean zones) are left out, so they get the unknown-zone answer, Sunday.
-"""
+# Builds weekstart.json, the IANA zone -> first day of the week table tz.py reads. Dev only, not run on the device:
+#   uv pip install tzdata && python build_weekstart.py [weekData.json]
+# First days come from Unicode CLDR supplemental weekData (firstDay by country; downloaded from cldr-json when no
+# file is given). Countries come from tzdata's zone.tab, which gives every land zone exactly one country. Only zones
+# in tzgrid.bin are listed, and only those that do not start on CLDR's world default (Monday). Zones that are not in
+# zone.tab (the Etc/ ocean zones) are left out, so they get the unknown-zone answer, Sunday.
 import json
 import sys
 import urllib.request

@@ -1,4 +1,4 @@
-"""The old trip layer (qlog cache, trip_stats.json, background jobs, TripMeter) is gone for good."""
+# The old trip layer (qlog cache, trip_stats.json, background jobs, TripMeter) is gone for good.
 from pathlib import Path
 
 PKG = Path(__file__).resolve().parents[1]

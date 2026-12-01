@@ -1,4 +1,4 @@
-"""vehicle_profile: make detection and OEM stock badge map."""
+# vehicle_profile: make detection and OEM stock badge map.
 from types import SimpleNamespace
 
 import pytest

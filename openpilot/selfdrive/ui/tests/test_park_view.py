@@ -1,6 +1,6 @@
-"""Parked as a UI state: ParkView (lib/park_view.py) from parkd's ParkOffroadState, the trip summary card
-as the onroad page's content while parked or off, slide back from home, brightness. No raylib window,
-no msgq: the real DriveSummaryCard and ParkView run against a fake ui_state and a fake clock."""
+# Parked as a UI state: ParkView (lib/park_view.py) from parkd's ParkOffroadState, the trip summary card
+# as the onroad page's content while parked or off, slide back from home, brightness. No raylib window,
+# no msgq: the real DriveSummaryCard and ParkView run against a fake ui_state and a fake clock.
 import importlib
 import itertools
 import sys
@@ -86,7 +86,7 @@ def test_brightness_hold_then_fade_then_jump():
 
 
 def test_brightness_sim():
-  """Device._update_brightness: offroad 65, camera target 99, 10 s filter, 60 fps."""
+  # Device._update_brightness: offroad 65, camera target 99, 10 s filter, 60 fps.
   pv, t = ParkView(), [0.0]
   f = FirstOrderFilter(99, 10.0, 1 / FPS)
   out = []
@@ -143,8 +143,8 @@ def test_slide_in_smooth_no_overshoot(dsc):
 
 
 class World:
-  """MiciMainLayout._handle_transitions + AugmentedRoadView._render's offroad branch and label, on the
-  real card and ParkView. page: "onroad" or "home" (the stock scroller, instant here)."""
+  # MiciMainLayout._handle_transitions + AugmentedRoadView._render's offroad branch and label, on the
+  # real card and ParkView. page: "onroad" or "home" (the stock scroller, instant here).
 
   def __init__(self, dsc, monkeypatch, due=True):
     self.clock = Clock()
@@ -271,7 +271,7 @@ def test_ignition_off_keeps_the_card_until_the_next_drive(dsc, monkeypatch):
 
 
 def test_stock_ignition_off_card_then_home_then_slide_back(dsc, monkeypatch):
-  """No park-offroad (toggle off, or a car with an ignition switch): the card at the offroad edge."""
+  # No park-offroad (toggle off, or a car with an ignition switch): the card at the offroad edge.
   w = World(dsc, monkeypatch)
   w.run(1)
   out = w.run(ts.SHOW_S - 0.1, started=False, ignition=False)
@@ -293,8 +293,8 @@ def test_toggle_off_short_trip_is_stock(dsc, monkeypatch):
 
 
 def test_last_trip_card_at_start_holds_until_onroad(dsc, monkeypatch):
-  """Powered only with ignition: the drive's card never came up. At the next start (key on, not started
-  yet) the last trip summary card holds the onroad page, then goes for the camera; the Tesla Park path never gets here."""
+  # Powered only with ignition: the drive's card never came up. At the next start (key on, not started
+  # yet) the last trip summary card holds the onroad page, then goes for the camera; the Tesla Park path never gets here.
   w = World(dsc, monkeypatch)
   last = {**store.stamp({"id": "r", "m": 5000.0, "e": 4000.0, "best_m": 900.0, "dur": 600.0, "tl": "ee"}, 1.79e9), "shown": False}
   monkeypatch.setattr(ts, "live", ts.DriveRecorder())

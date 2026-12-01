@@ -1,4 +1,4 @@
-"""LongModeBadge: make-based stock icon + OEM label; comma+LONG when OP long."""
+# LongModeBadge: make-based stock icon + OEM label; comma+LONG when OP long.
 import json
 import os
 import subprocess

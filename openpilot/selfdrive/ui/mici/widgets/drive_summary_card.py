@@ -1,11 +1,8 @@
-"""Trip summary card (DriveSummary): the onroad page's content while the car is parked or off.
-
-begin() when a trip ends: it slides in over ENTER_S and stays the onroad page's content until
-clear() (the next drive), so swiping back from home shows it again. update() returns True once,
-SHOW_S after begin, if it's still in view: time for the stock scroll to home.
-
-Numbers from tripstats.view(): Day / Week include this trip.
-"""
+# Trip summary card (DriveSummary): the onroad page's content while the car is parked or off.
+# begin() when a trip ends: it slides in over ENTER_S and stays the onroad page's content until
+# clear() (the next drive), so swiping back from home shows it again. update() returns True once,
+# SHOW_S after begin, if it's still in view: time for the stock scroll to home.
+# Numbers from tripstats.view(): Day / Week include this trip.
 from __future__ import annotations
 
 import itertools
@@ -82,7 +79,7 @@ class DriveSummaryCard:
     self._week = ("week", "")
 
   def begin(self, last: bool = False) -> bool:
-    """The trip just ended (last: the stored trip whose card never came up): True if the card is up."""
+    # The trip just ended (last: the stored trip whose card never came up): True if the card is up.
     try:
       params = ui_state.params
       drive = ts.missed_trip(params) if last else ts.due_summary(params)
@@ -163,8 +160,8 @@ class DriveSummaryCard:
 
   @staticmethod
   def draw_timeline(x: float, y: float, w: float, h: float, runs: list[tuple[int, int, int]], n: int) -> None:
-    """connect-style status bar: round caps in the first / last run's color, runs drawn square between
-    the caps' centers, so even a run thinner than the cap keeps the pill shape."""
+    # connect-style status bar: round caps in the first / last run's color, runs drawn square between
+    # the caps' centers, so even a run thinner than the cap keeps the pill shape.
     rl.draw_rectangle_rounded(rl.Rectangle(x, y, w, h), 1.0, 8, TRACK_COL)
     if n == 0:
       return

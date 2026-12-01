@@ -1,8 +1,6 @@
-"""
-jetlink from this checkout's jetlink_repo, ahead of anything installed, for
-every test: the path a device gets from the jetlink link launch_chffrplus.sh
-makes. Ported from zoompilot develop (conftest.py:12-18).
-"""
+# jetlink from this checkout's jetlink_repo, ahead of anything installed, for
+# every test: the path a device gets from the jetlink link launch_chffrplus.sh
+# makes. Ported from zoompilot develop (conftest.py:12-18).
 import sys
 from pathlib import Path
 

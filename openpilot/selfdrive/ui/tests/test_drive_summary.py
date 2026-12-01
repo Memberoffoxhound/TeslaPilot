@@ -1,5 +1,5 @@
-"""Drive summary card and Home row: layout rules and hooks in the UI files. No raylib needed.
-The recorder, store and card formatting are tested in selfdrive/ui/tripstats/tests."""
+# Drive summary card and Home row: layout rules and hooks in the UI files. No raylib needed.
+# The recorder, store and card formatting are tested in selfdrive/ui/tripstats/tests.
 from pathlib import Path
 
 UI = Path(__file__).resolve().parents[1]
@@ -12,7 +12,7 @@ def test_ui_hooks_present():
 
 
 def test_home_row_day_label_fit(monkeypatch):
-  """Home: "Day" label as big as the value with values at full size when it fits; both shrink together, never past avail."""
+  # Home: "Day" label as big as the value with values at full size when it fits; both shrink together, never past avail.
   import importlib
   import sys
   import types

@@ -211,24 +211,20 @@ class TestLocationdScenarios(OpenpilotTestCase):
     assert np.diff(replayed_data['inputs_flag'])[707] == 1.0
 
   def test_camodo_drop(self):
-    """
-    Test: one invalid cameraOdometry message (a dropped camera frame) in the middle of the segment
-    Expected Result:
-      - yaw_rate: unchanged
-      - roll: unchanged
-      - inputsOK: unchanged
-    """
+    # Test: one invalid cameraOdometry message (a dropped camera frame) in the middle of the segment
+    # Expected Result:
+    #   - yaw_rate: unchanged
+    #   - roll: unchanged
+    #   - inputsOK: unchanged
     orig_data, replayed_data = run_scenarios(Scenario.CAMODO_DROP_MIDWAY)
     assert np.allclose(orig_data['yaw_rate'], replayed_data['yaw_rate'], atol=np.radians(0.35))
     assert np.allclose(orig_data['roll'], replayed_data['roll'], atol=np.radians(0.35))
     assert np.all(replayed_data['inputs_flag'] == orig_data['inputs_flag'])
 
   def test_camodo_consistent_drops(self):
-    """
-    Test: consistent invalid cameraOdometry messages in the middle of the segment
-    Expected Result:
-      - inputsOK: False from the second drop, True again ~10 secs after the last one
-    """
+    # Test: consistent invalid cameraOdometry messages in the middle of the segment
+    # Expected Result:
+    #   - inputsOK: False from the second drop, True again ~10 secs after the last one
     _, replayed_data = run_scenarios(Scenario.CAMODO_CONSISTENT_DROPS)
     assert np.diff(replayed_data['inputs_flag'])[500] == -1.0
     assert np.diff(replayed_data['inputs_flag'])[709] == 1.0

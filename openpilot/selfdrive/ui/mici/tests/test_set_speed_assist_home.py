@@ -1,6 +1,6 @@
-"""Set Speed Assist shortcut on the mici Home Screen: shown only while the toggle is on with openpilot
-longitudinal, sitting just left of the chestnut (Jetlink GPU link) icon. Renders the real MiciHomeLayout
-offscreen in a child process, since ui_state has to be stubbed before home.py is imported."""
+# Set Speed Assist shortcut on the mici Home Screen: shown only while the toggle is on with openpilot
+# longitudinal, sitting just left of the chestnut (Jetlink GPU link) icon. Renders the real MiciHomeLayout
+# offscreen in a child process, since ui_state has to be stubbed before home.py is imported.
 import json
 import os
 import subprocess

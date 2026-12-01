@@ -1,4 +1,4 @@
-"""TeslaPilot statistics widgets for the C4."""
+# TeslaPilot statistics widgets for the C4.
 from __future__ import annotations
 
 import math
@@ -215,7 +215,7 @@ class StatsEngageWidget(_StatsPage):
 
 
 def _week_labels(week: list) -> list[str]:
-  """Sun..Sat, or Mon..Sun etc.: the row names follow the week's dates, so they match where the week starts."""
+  # Sun..Sat, or Mon..Sun etc.: the row names follow the week's dates, so they match where the week starts.
   try:
     return [WEEKDAYS_H[(date.fromisoformat(d["id"]).weekday() + 1) % 7] for d in week]
   except (KeyError, TypeError, ValueError):

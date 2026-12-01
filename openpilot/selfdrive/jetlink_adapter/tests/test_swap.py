@@ -1,13 +1,11 @@
-"""The swap onto the phone's large model, over Highland's stock ModelState.
-
-jetlink's joining model was written against sunnypilot's modeld_v2, whose
-ModelState carries attributes Highland's does not. The first drive on the
-jetlink branch (2026-10-20) failed every swap with
-"AttributeError: 'ModelState' object has no attribute 'lat_delay'". Pinned
-here: every attribute jetlink reads off the small model is one Highland's
-ModelState sets or the adapter fills, and a real JoiningModelState swaps onto
-the large model from a Highland-shaped small model.
-"""
+# The swap onto the phone's large model, over Highland's stock ModelState.
+# jetlink's joining model was written against sunnypilot's modeld_v2, whose
+# ModelState carries attributes Highland's does not. The first drive on the
+# jetlink branch (2026-10-20) failed every swap with
+# "AttributeError: 'ModelState' object has no attribute 'lat_delay'". Pinned
+# here: every attribute jetlink reads off the small model is one Highland's
+# ModelState sets or the adapter fills, and a real JoiningModelState swaps onto
+# the large model from a Highland-shaped small model.
 import ast
 import time
 from pathlib import Path
@@ -24,7 +22,7 @@ MODELD = ROOT / 'openpilot/selfdrive/modeld/modeld.py'
 
 
 def _loads(tree: ast.AST, base) -> set[str]:
-  """Attribute names read (not assigned) off the expression `base` matches."""
+  # Attribute names read (not assigned) off the expression `base` matches.
   return {n.attr for n in ast.walk(tree)
           if isinstance(n, ast.Attribute) and isinstance(n.ctx, ast.Load) and base(n.value)}
 
@@ -39,7 +37,7 @@ def _jetlink_source(module: str) -> ast.AST:
 
 
 def _highland_model_state_attrs() -> set[str]:
-  """What Highland's ModelState has: assigned on self anywhere in the class, and its methods."""
+  # What Highland's ModelState has: assigned on self anywhere in the class, and its methods.
   cls = next(n for n in ast.walk(ast.parse(MODELD.read_text())) if isinstance(n, ast.ClassDef) and n.name == 'ModelState')
   attrs = {n.attr for n in ast.walk(cls) if isinstance(n, ast.Attribute) and isinstance(n.ctx, ast.Store)
            and isinstance(n.value, ast.Name) and n.value.id == 'self'}
@@ -49,9 +47,9 @@ def _highland_model_state_attrs() -> set[str]:
 
 
 def _small_reads() -> set[str]:
-  """Every attribute jetlink reads off the small model: the joining model's
-  self._small.X and self._active.X, and warp.prepare_reset's model.X / keeper.X (keeper is the
-  model itself on stock modeld; adapter is read with a getattr default)."""
+  # Every attribute jetlink reads off the small model: the joining model's
+  # self._small.X and self._active.X, and warp.prepare_reset's model.X / keeper.X (keeper is the
+  # model itself on stock modeld; adapter is read with a getattr default).
   joining = _jetlink_source('jetlink.openpilot.joining')
   # self._active is the small model until a swap lands
   reads = _loads(joining, lambda v: isinstance(v, ast.Attribute) and v.attr in ('_small', '_active')
@@ -81,8 +79,8 @@ def test_highland_model_state_sets_lat_delay_and_modeld_writes_it():
 
 
 class HighlandModel:
-  """Highland's stock modeld ModelState as jetlink sees it: exactly the
-  attributes it sets, none of modeld_v2's."""
+  # Highland's stock modeld ModelState as jetlink sees it: exactly the
+  # attributes it sets, none of modeld_v2's.
 
   def __init__(self, name, chestnut=False):
     self.name = name
@@ -100,7 +98,7 @@ class HighlandModel:
 
 
 class BigModel(HighlandModel):
-  """JetlinkModelState's face: it sets lat_delay and PLANPLUS_CONTROL itself."""
+  # JetlinkModelState's face: it sets lat_delay and PLANPLUS_CONTROL itself.
 
   def __init__(self):
     super().__init__('big', chestnut=True)
@@ -145,7 +143,7 @@ def _joining_state(joining, small, big, log):
 
 
 def _swap(state, lat_delay=0.33, timeout=5.0):
-  """modeld's frames until the joined link lands: lat_delay written first, as modeld does."""
+  # modeld's frames until the joined link lands: lat_delay written first, as modeld does.
   deadline = time.monotonic() + timeout
   while state._joined is None and state._big is None and time.monotonic() < deadline:
     time.sleep(0.002)
@@ -161,8 +159,8 @@ def _close(state):
 
 
 def _tolerates_missing_lat_delay(joining) -> bool:
-  """jetlink b1d7041 reads lat_delay off the small model with a getattr
-  default (joining.py:403); 491cf1e read it bare."""
+  # jetlink b1d7041 reads lat_delay off the small model with a getattr
+  # default (joining.py:403); 491cf1e read it bare.
   return "getattr(self._small, 'lat_delay'" in Path(joining.__file__).read_text()
 
 

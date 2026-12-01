@@ -1,6 +1,6 @@
-"""selfdrived's catch-all comm check: services not up yet since start read as "System Initializing",
-a real comm issue (after they were up, while engaged, or STARTUP_MAX_S on) keeps its alert.
-Runs the block from selfdrived.py against fakes; selfdrived itself needs msgq."""
+# selfdrived's catch-all comm check: services not up yet since start read as "System Initializing",
+# a real comm issue (after they were up, while engaged, or STARTUP_MAX_S on) keeps its alert.
+# Runs the block from selfdrived.py against fakes; selfdrived itself needs msgq.
 import textwrap
 from pathlib import Path
 from types import SimpleNamespace

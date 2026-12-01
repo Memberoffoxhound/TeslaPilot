@@ -1,9 +1,7 @@
-"""
-Jetlink's hooks into hardwared's hardware_thread (zoompilot develop 632b0b0,
-sunnypilot/system/hardware/hardwared_ext.py:15-68): the accelerator alert and the power-off.
-A shutdown asks the accelerator to power off and DoShutdown waits until jetlink allows it,
-or ACCELERATOR_OFF_WAIT_T; no drive may start meanwhile (powering_off is a startup condition).
-"""
+# Jetlink's hooks into hardwared's hardware_thread (zoompilot develop 632b0b0,
+# sunnypilot/system/hardware/hardwared_ext.py:15-68): the accelerator alert and the power-off.
+# A shutdown asks the accelerator to power off and DoShutdown waits until jetlink allows it,
+# or ACCELERATOR_OFF_WAIT_T; no drive may start meanwhile (powering_off is a startup condition).
 import time
 from collections.abc import Callable
 
@@ -53,8 +51,8 @@ class JetlinkPower:
         self.log.exception(f"jetlink: offroad alert failed: {text}")
 
   def shutdown_ready(self, should_shutdown: bool, off_ts: float | None) -> bool:
-    """True once hardwared may put DoShutdown. From the first should_shutdown on, the power
-    monitor is not consulted again."""
+    # True once hardwared may put DoShutdown. From the first should_shutdown on, the power
+    # monitor is not consulted again.
     if should_shutdown and self.accelerator_off_ts is None:
       if self.log is not None:
         self.log.warning(f"shutting device down, offroad since {off_ts}")

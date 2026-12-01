@@ -1,10 +1,9 @@
-"""Builds tzgrid.bin, the offline lat/lon -> IANA zone table tz.py reads. Dev only, not run on the device:
-  uv pip install timezonefinder numpy && python build_tzgrid.py [step_deg]
-
-Each STEP x STEP degree cell holds the zone at its center (timezone-boundary-builder polygons, via
-timezonefinder_data). Rows run north to south from 90, cells west to east from -180. zlib of
-  {"step", "zones", "src"} JSON, "\n", then (count u8, zone index u16 LE) runs over all cells.
-"""
+# Builds tzgrid.bin, the offline lat/lon -> IANA zone table tz.py reads. Dev only, not run on the device:
+#   uv pip install timezonefinder numpy && python build_tzgrid.py [step_deg]
+# Each STEP x STEP degree cell holds the zone at its center (timezone-boundary-builder polygons, via
+# timezonefinder_data). Rows run north to south from 90, cells west to east from -180. zlib of
+#   {"step", "zones", "src"} JSON, "
+# ", then (count u8, zone index u16 LE) runs over all cells.
 import json
 import struct
 import sys

@@ -260,7 +260,7 @@ class BigConfirmationCircleButton(BigCircleButton):
 
 
 def wire_confirm(page: NavScroller, title: str, bodies: list[str | Widget], on_confirm: Callable[[], None], label="slide to\nenable") -> None:
-  """Warning title, body rows and a slide-to-confirm button on a NavScroller page."""
+  # Warning title, body rows and a slide-to-confirm button on a NavScroller page.
   warn = gui_app.texture("icons_mici/setup/warning.png", 64, 64)
   check = gui_app.texture("icons_mici/setup/driver_monitoring/dm_check.png", 64, 64)
   accept = BigConfirmationCircleButton(label, check, lambda: page.dismiss(on_confirm))

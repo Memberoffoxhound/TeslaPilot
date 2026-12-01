@@ -1,4 +1,4 @@
-"""3s display hold → PNG in /data/media/0/screenshots. Web UI sets SHOT_REQ."""
+# 3s display hold → PNG in /data/media/0/screenshots. Web UI sets SHOT_REQ.
 import os
 import struct
 import time
@@ -80,7 +80,7 @@ class ScreenShotter:
 
 
 def png_bytes(rgba: np.ndarray) -> bytes:
-  """Encode an HxWx4 uint8 array as RGBA PNG."""
+  # Encode an HxWx4 uint8 array as RGBA PNG.
   h, w = rgba.shape[:2]
   raw = np.zeros((h, w * 4 + 1), dtype=np.uint8)  # filter byte 0 per row
   raw[:, 1:] = np.ascontiguousarray(rgba, dtype=np.uint8).reshape(h, w * 4)

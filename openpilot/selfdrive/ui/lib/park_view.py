@@ -1,9 +1,7 @@
-"""The UI's view of parkd's ParkOffroadState (park_offroad.py). Pure; ui_state feeds it every frame.
-
-parked: parkd is PARKING or PARKED, or let go (R/D) less than RETURN_S ago and onroad hasn't
-started yet, so the onroad page never shows "can't start" on the way back.
-returned: this onroad session came back from PARKED.
-"""
+# The UI's view of parkd's ParkOffroadState (park_offroad.py). Pure; ui_state feeds it every frame.
+# parked: parkd is PARKING or PARKED, or let go (R/D) less than RETURN_S ago and onroad hasn't
+# started yet, so the onroad page never shows "can't start" on the way back.
+# returned: this onroad session came back from PARKED.
 from __future__ import annotations
 
 from openpilot.selfdrive.car.park_offroad import NONE, PARKED
@@ -34,7 +32,7 @@ class ParkView:
       self._offroad = False
 
   def brightness(self, now: float, started: bool, have_camera: bool) -> str | None:
-    """HOLD the onroad level for the first SHOW_S parked offroad, JUMP once to the camera on the way back."""
+    # HOLD the onroad level for the first SHOW_S parked offroad, JUMP once to the camera on the way back.
     if not started:
       return HOLD if self.parked and now - self._since < SHOW_S else None
     if self.returned and not self._jumped and have_camera:

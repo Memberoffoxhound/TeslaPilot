@@ -1,7 +1,5 @@
-"""Per-make Home long-mode badge: stock logo and OEM cruise name.
-
-No openpilot imports at the top level, so it unit-tests without a build.
-"""
+# Per-make Home long-mode badge: stock logo and OEM cruise name.
+# No openpilot imports at the top level, so it unit-tests without a build.
 from __future__ import annotations
 
 from typing import NamedTuple
@@ -28,7 +26,7 @@ MAKES: dict[str, Make] = {
 
 
 def make(CP) -> str:
-  """tesla | kia | generic from CarParams (or None)."""
+  # tesla | kia | generic from CarParams (or None).
   if CP is None:
     return "generic"
   if CP.brand == "tesla":

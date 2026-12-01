@@ -1,4 +1,4 @@
-"""TeslaPilot: installable branches must work with no Git LFS fetch on the device."""
+# TeslaPilot: installable branches must work with no Git LFS fetch on the device.
 import importlib.util
 import subprocess
 from pathlib import Path

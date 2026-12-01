@@ -68,9 +68,9 @@ class StockSignals:
 
 
 def read_signals(can_parsers) -> StockSignals:
-  """The stock signals from Tesla's CarInterface parsers (opendbc Bus keys
-  'party' and 'ap_party'). Every message read here is one carstate reads, so
-  the parsers already track them."""
+  # The stock signals from Tesla's CarInterface parsers (opendbc Bus keys
+  # 'party' and 'ap_party'). Every message read here is one carstate reads, so
+  # the parsers already track them.
   party, ap = can_parsers["party"], can_parsers["ap_party"]
   # comma's 3-bit DAS_steeringControlType (opendbc tesla.dbc); legacy 2-bit cars are not supported
   return StockSignals(
@@ -82,7 +82,7 @@ def read_signals(can_parsers) -> StockSignals:
 
 
 class StockDetector:
-  """Is Tesla's own driver assist active, or selected (Autosteer / FSD)?"""
+  # Is Tesla's own driver assist active, or selected (Autosteer / FSD)?
 
   def __init__(self) -> None:
     self.silent_since: float | None = None
@@ -117,14 +117,13 @@ RETURN = "return"
 
 
 class StepAsideController:
-  """When to cycle onroad into or out of step-aside.
-
-  Into it (not stepped aside yet): Tesla owns the car for ENTER_DEBOUNCE_S and
-  openpilot is not engaged. With the relay closed, the panda already blocks
-  stock steering, so the car is not moving under stock control.
-  Out of it: Tesla has been neither active nor selected for RETURN_CLEAR_S,
-  and the car is in Park or cruise is off; never within MIN_STEPPED_S.
-  Each request is made once; the onroad cycle restarts card."""
+  # When to cycle onroad into or out of step-aside.
+  # Into it (not stepped aside yet): Tesla owns the car for ENTER_DEBOUNCE_S and
+  # openpilot is not engaged. With the relay closed, the panda already blocks
+  # stock steering, so the car is not moving under stock control.
+  # Out of it: Tesla has been neither active nor selected for RETURN_CLEAR_S,
+  # and the car is in Park or cruise is off; never within MIN_STEPPED_S.
+  # Each request is made once; the onroad cycle restarts card.
 
   def __init__(self, stepped_aside: bool, start_t: float) -> None:
     self.stepped_aside = stepped_aside
@@ -169,7 +168,7 @@ def is_park(gear) -> bool:
 
 
 class TeslaStepAside:
-  """card's handle: startup detection, then the onroad-cycle requests."""
+  # card's handle: startup detection, then the onroad-cycle requests.
 
   def __init__(self, CI, params) -> None:
     self.CI = CI
@@ -183,8 +182,8 @@ class TeslaStepAside:
     return self.detector.update(read_signals(self.CI.can_parsers), now)
 
   def observe_startup(self, recv, clock, duration: float = STARTUP_OBSERVE_S) -> bool:
-    """Feed CAN through CI.update for `duration` s before CarParams goes out.
-    recv() returns can_capnp_to_list-style packets; clock() is monotonic s."""
+    # Feed CAN through CI.update for `duration` s before CarParams goes out.
+    # recv() returns can_capnp_to_list-style packets; clock() is monotonic s.
     t0 = clock()
     while True:
       now = clock()
@@ -202,7 +201,7 @@ class TeslaStepAside:
     return self.stepped_aside
 
   def start(self, now: float) -> None:
-    """Call once CarParams is decided; arms the onroad-cycle controller."""
+    # Call once CarParams is decided; arms the onroad-cycle controller.
     put_bool(self.params, PARAM_STEPPED, self.stepped_aside, block=True)
     self.controller = StepAsideController(self.stepped_aside, now)
 

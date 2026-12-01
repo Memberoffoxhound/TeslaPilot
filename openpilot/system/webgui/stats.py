@@ -1,4 +1,4 @@
-"""Stats for the web GUI. Every value comes from an existing source, named in `src`; missing -> None."""
+# Stats for the web GUI. Every value comes from an existing source, named in `src`; missing -> None.
 from __future__ import annotations
 
 import os

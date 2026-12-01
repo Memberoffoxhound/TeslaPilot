@@ -1,5 +1,5 @@
-"""selfdrived's Jetlink swap events (jetlink_events.py) over jetlink's own
-SwapEvents, fed the joining model's state as modeld's runtime record says it."""
+# selfdrived's Jetlink swap events (jetlink_events.py) over jetlink's own
+# SwapEvents, fed the joining model's state as modeld's runtime record says it.
 import ast
 from pathlib import Path
 from types import SimpleNamespace

@@ -29,7 +29,7 @@ SSA_ICON_SIZE = 48
 
 
 def _wordmark_font() -> rl.Font:
-  """TeslaPilot wordmark glyphs from TESLA.ttf (T-E-S-L-A-P-I-L-O-T). Falls back to Inter DISPLAY."""
+  # TeslaPilot wordmark glyphs from TESLA.ttf (T-E-S-L-A-P-I-L-O-T). Falls back to Inter DISPLAY.
   try:
     cps = sorted(map(ord, "TESLAPILOT"))
     with as_file(FONT_DIR) as fs:
@@ -196,7 +196,7 @@ def draw_vertical_label(font: rl.Font, letters: str, x: float, y: float, fsz: in
 
 
 class LongModeBadge(Widget):
-  """Footer: stock OEM cruise badge, or comma + LONG when openpilot long is on."""
+  # Footer: stock OEM cruise badge, or comma + LONG when openpilot long is on.
 
   H = VLABEL_H
   COL_W = VLABEL_COL_W

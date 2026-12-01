@@ -1,6 +1,4 @@
-"""
-Set Speed Assist tests, ported from zoompilot (sunnypilot PR #2083), see LICENSE.zoompilot, plus the openpilot longitudinal gate.
-"""
+# Set Speed Assist tests, ported from zoompilot (sunnypilot PR #2083), see LICENSE.zoompilot, plus the openpilot longitudinal gate.
 import numpy as np
 
 import openpilot.cereal.messaging as messaging

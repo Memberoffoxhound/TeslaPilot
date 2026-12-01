@@ -175,8 +175,8 @@ class PythonProcess(ManagerProcess):
 
 
 class RestartingPythonProcess(PythonProcess):
-  """Started again after it dies (zoompilot sunnypilot/system/manager/processes.py).
-  A death within QUICK_DEATH backs off BACKOFF, doubling to BACKOFF_MAX."""
+  # Started again after it dies (zoompilot sunnypilot/system/manager/processes.py).
+  # A death within QUICK_DEATH backs off BACKOFF, doubling to BACKOFF_MAX.
   QUICK_DEATH = 10.0
   BACKOFF = 10.0
   BACKOFF_MAX = 300.0

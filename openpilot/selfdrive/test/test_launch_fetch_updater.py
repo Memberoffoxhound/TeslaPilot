@@ -1,4 +1,4 @@
-"""TeslaPilot: launch pulls the LFS updater before the AGNOS flash loop."""
+# TeslaPilot: launch pulls the LFS updater before the AGNOS flash loop.
 import subprocess
 from pathlib import Path
 

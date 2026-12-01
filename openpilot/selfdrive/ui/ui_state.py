@@ -280,11 +280,11 @@ class UIState:
 
   @property
   def jetlink_view(self):
-    """jetlink's snapshot when the link owns the chestnut icon, else None."""
+    # jetlink's snapshot when the link owns the chestnut icon, else None.
     return self.jetlink if self.jetlink is not None and self.jetlink.shown else None
 
   def _jetlink_state(self, view) -> 'ChestnutState':
-    """ChestnutState for the link (zoompilot ui_state_zp._jetlink_state)."""
+    # ChestnutState for the link (zoompilot ui_state_zp._jetlink_state).
     model_seen = self.sm.recv_frame["modelV2"] > self.started_frame
     running_big = self.sm.alive["modelV2"] and self.sm["modelV2"].big
     try:
@@ -293,7 +293,7 @@ class UIState:
       return ChestnutState.DISCONNECTED
 
   def _update_jetlink(self) -> None:
-    """Params pass. status() is a Status with shown=False when the link is off, so Models still offers it."""
+    # Params pass. status() is a Status with shown=False when the link is off, so Models still offers it.
     try:
       self.jetlink = None if self.sm['deviceState'].chestnutPresent else jetlink_adapter.status()
       # Highland: no modelDataV2SP; joining state from jetlink's runtime record

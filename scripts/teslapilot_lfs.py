@@ -1,13 +1,11 @@
 #!/usr/bin/env python3
-"""TeslaPilot: installable branches carry no Git LFS objects.
-
-  --check  (default) exit 1 if any tracked file is a Git LFS pointer, other than
-           the chestnut big model and the AGNOS updater, which must stay
-           filter=lfs and fetched. Checked-out submodules are scanned too.
-  --fix    replace every disallowed pointer with its real file (git lfs pull from
-           the .lfsconfig store) and stage it as a normal blob. Run after each
-           comma merge, then commit.
-"""
+# TeslaPilot: installable branches carry no Git LFS objects.
+# --check  (default) exit 1 if any tracked file is a Git LFS pointer, other than
+#          the chestnut big model and the AGNOS updater, which must stay
+#          filter=lfs and fetched. Checked-out submodules are scanned too.
+# --fix    replace every disallowed pointer with its real file (git lfs pull from
+#          the .lfsconfig store) and stage it as a normal blob. Run after each
+#          comma merge, then commit.
 import argparse
 import configparser
 import subprocess
@@ -31,8 +29,8 @@ SUBMODULES = ('opendbc_repo', 'panda', 'msgq_repo', 'rednose_repo', 'teleoprtc_r
 
 
 def pointers(repo: Path) -> list[str]:
-  """Tracked files whose committed (index) blob is a pointer. Reads the blobs, not the
-  working tree, so a checkout that smudged them still counts."""
+  # Tracked files whose committed (index) blob is a pointer. Reads the blobs, not the
+  # working tree, so a checkout that smudged them still counts.
   out = subprocess.run(['git', 'ls-files', '-s', '-z'], cwd=repo, capture_output=True, check=True).stdout.decode()
   recs = [(meta.split(), path) for meta, path in (rec.split('\t', 1) for rec in filter(None, out.split('\0')))]
   entries = [(sha, path) for (mode, sha, _), path in recs if mode in ('100644', '100755')]
@@ -103,9 +101,9 @@ def fix(repo: Path = ROOT) -> int:
 
 
 def main() -> int:
-  ap = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
-  ap.add_argument('--fix', action='store_true')
-  ap.add_argument('--check', action='store_true')
+  ap = argparse.ArgumentParser(description='installable branches carry no Git LFS objects')
+  ap.add_argument('--fix', action='store_true', help='replace disallowed pointers with real files and stage them')
+  ap.add_argument('--check', action='store_true', help='exit 1 on a disallowed pointer (default)')
   args = ap.parse_args()
   if args.fix:
     return fix()
