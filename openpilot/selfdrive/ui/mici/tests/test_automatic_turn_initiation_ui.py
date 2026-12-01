@@ -19,7 +19,7 @@ def test_ati_toggle_placement_confirm_and_migration(params_root, monkeypatch):
 
   from openpilot.common.params import Params
   from openpilot.common.params_compat import get_bool, put_bool
-  from openpilot.selfdrive.controls.lib.turn_intent import ATI_PARAM, LEGACY_TURN_PARAMS
+  from openpilot.selfdrive.controls.lib.turn_intent import ATI_PARAM, LEGACY_TURN_PARAMS, migrate_turn_initiation_params
   from openpilot.selfdrive.ui.mici.layouts.settings.driving import (
     ATI_CONFIRM_CARDS,
     AutomaticTurnInitiationConfirmPage,
@@ -37,9 +37,10 @@ def test_ati_toggle_placement_confirm_and_migration(params_root, monkeypatch):
   assert get_bool(ui_state.params, ATI_PARAM, False) is False
   assert clean_layout._ati_btn._checked is False
 
-  # Seed legacy params to exercise migration on layout init
+  # manager_init migrates legacy params before the UI starts
   for k in LEGACY_TURN_PARAMS:
     put_bool(ui_state.params, k, True, block=True)
+  migrate_turn_initiation_params(ui_state.params)
   layout = DrivingLayoutMici()
   assert get_bool(ui_state.params, ATI_PARAM, False) is True
   assert layout._ati_btn._checked is True

@@ -101,7 +101,6 @@ def _car_ok(sm):
 class TurnIntent:
   def __init__(self, params=None):
     self.params = params if params is not None else Params()
-    migrate_turn_initiation_params(self.params)
     self.signal_model = SignalTurnEvidence()
     self.requested = get_bool(self.params, ATI_PARAM, False)
     self.applied = self.requested

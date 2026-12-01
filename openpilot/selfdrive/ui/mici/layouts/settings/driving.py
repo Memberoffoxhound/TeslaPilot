@@ -16,7 +16,7 @@ from openpilot.selfdrive.car import tesla_step_aside, park_offroad
 from openpilot.selfdrive.ui import tripstats
 from openpilot.selfdrive.ui.mici.layouts.settings.initial_cruise_speed import InitialCruiseSpeedButton
 from openpilot.common.params_compat import get_bool, put_bool
-from openpilot.selfdrive.controls.lib.turn_intent import ATI_PARAM, migrate_turn_initiation_params
+from openpilot.selfdrive.controls.lib.turn_intent import ATI_PARAM
 from openpilot.selfdrive.ui import mads
 
 PERSONALITY_TO_INT = log.LongitudinalPersonality.schema.enumerants
@@ -124,7 +124,6 @@ class DrivingLayoutMici(NavScroller):
     # Based on rav4kumar's implementation of Automatic Lane Change (sunnypilot).
     self._alc_btn = BigToggle("auto lane change", initial_state=ui_state.params.get_bool("AutoLaneChangeEnabled"),
                              toggle_callback=self._on_alc)
-    migrate_turn_initiation_params(ui_state.params)
     self._ati_btn = BigToggle("automatic turn initiation",
                               initial_state=get_bool(ui_state.params, ATI_PARAM, False),
                               toggle_callback=self._on_ati, description=ATI_DESCRIPTION)
