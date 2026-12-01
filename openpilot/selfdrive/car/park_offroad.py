@@ -206,8 +206,6 @@ def apply_tesla_default(params, car_brand: str) -> bool:
   return True
 
 
-# -- hooks ---------------------------------------------------------------------
-
 @functools.lru_cache(maxsize=4)
 def _brand_of(raw: bytes) -> str:
   from opendbc.car.structs import car
