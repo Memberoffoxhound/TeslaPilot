@@ -1,3 +1,4 @@
+import http.client
 import json
 import os
 import threading
@@ -112,3 +113,34 @@ def test_rec_endpoints_gone(env):
   assert req(u + "/api/rec/start", "POST", {})[0] == 404
   assert req(u + "/api/rec/stop", "POST", {})[0] == 404
   assert req(u + "/media/recs/a.mp4")[0] == 404
+
+
+def _conn(u):
+  return http.client.HTTPConnection(u.removeprefix("http://"), timeout=5)
+
+
+def test_post_oversized_body_rejected(env):
+  app, u = env
+  c = _conn(u)
+  c.putrequest("POST", "/api/shots")
+  c.putheader("Content-Type", "application/json")
+  c.putheader("Content-Length", str(W.MAX_BODY + 1))
+  c.endheaders()
+  r = c.getresponse()
+  assert r.status == 413 and r.getheader("Connection") == "close"
+  r.read()
+  assert not app.shot_req.exists()
+  c.close()
+
+
+def test_post_body_drained_on_keep_alive(env):
+  _, u = env
+  c = _conn(u)
+  c.request("POST", "/api/nope", body=b"x" * 100, headers={"Content-Type": "text/plain"})
+  r = c.getresponse()
+  assert r.status == 415
+  r.read()
+  c.request("GET", "/api/shots")
+  r = c.getresponse()
+  assert r.status == 200 and json.loads(r.read()) == {"items": []}
+  c.close()

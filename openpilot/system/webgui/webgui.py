@@ -17,6 +17,7 @@ STATIC = Path(__file__).parent / "static" / "index.html"
 FONT_DIR = Path(__file__).parents[2] / "selfdrive/assets/fonts"
 FONTS = ("TESLA.ttf", "Inter-SemiBold.ttf")  # wordmark fonts
 NAME_RE = re.compile(r"^[A-Za-z0-9][A-Za-z0-9._-]{0,127}$")
+MAX_BODY = 4096
 CSP = ("default-src 'self'; script-src 'unsafe-inline'; style-src 'unsafe-inline'; img-src 'self' data: blob:; "
        + "connect-src 'self'; frame-ancestors 'none'")
 
@@ -116,11 +117,16 @@ class Handler(BaseHTTPRequestHandler):
 
   def do_POST(self):
     path, _ = self._route()
+    try:
+      n = int(self.headers.get("Content-Length") or 0)
+    except ValueError:
+      n = -1
+    if not 0 <= n <= MAX_BODY:
+      self.close_connection = True  # unread body would desync keep-alive
+      return self._json(413 if n > MAX_BODY else 400, {"error": "bad body"}, {"Connection": "close"})
+    self.rfile.read(n)
     if not (self.headers.get("Content-Type") or "").startswith("application/json"):
       return self._json(415, {"error": "json only"})  # not auth: forces a CORS preflight, so other sites can't POST here
-    n = int(self.headers.get("Content-Length") or 0)
-    if 0 < n <= 4096:
-      self.rfile.read(n)
     if path == "/api/shots":
       return self._json(200, self.app.capture())
     self._json(404, {"error": "not found"})
