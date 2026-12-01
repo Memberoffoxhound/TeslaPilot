@@ -36,7 +36,7 @@ def list_files(d: Path) -> list[dict]:
     fs = [f for f in d.iterdir() if f.suffix == ".png" and f.is_file() and not f.is_symlink()]
   except OSError:
     return []
-  return [{"name": f.name, "size": f.stat().st_size, "mtime": int(f.stat().st_mtime)} for f in sorted(fs, key=lambda f: f.name, reverse=True)][:500]
+  return [{"name": f.name, "size": (st := f.stat()).st_size, "mtime": int(st.st_mtime)} for f in sorted(fs, key=lambda f: f.name, reverse=True)[:500]]
 
 
 class App:
