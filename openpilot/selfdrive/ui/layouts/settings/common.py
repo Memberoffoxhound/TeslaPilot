@@ -1,4 +1,5 @@
 import math
+import time
 
 import raylib_nb as rl
 from openpilot.cereal import messaging, log
@@ -82,6 +83,7 @@ def next_compass_size(params: Params | None = None) -> int:
   return 1 - compass_size(params)
 
 
+CALIB_REFRESH_S = 1.0
 CARDINALS = ("N", "NE", "E", "SE", "S", "SW", "W", "NW")
 
 
@@ -132,3 +134,16 @@ def calib_button_value(params: Params | None = None, compact: bool = False) -> s
   if compact:
     return f"{pitch_s}\n{yaw_s}\n{roll_s}"
   return f"{pitch_s}  {yaw_s}  {roll_s}"
+
+
+class CalibValue:
+  # calib_button_value for per-frame callers, re-read at most once per CALIB_REFRESH_S
+  def __init__(self, params: Params, compact: bool = False):
+    self._params, self._compact = params, compact
+    self._t, self._value = -math.inf, ""
+
+  def __call__(self) -> str:
+    now = time.monotonic()
+    if now - self._t >= CALIB_REFRESH_S:
+      self._t, self._value = now, calib_button_value(self._params, self._compact)
+    return self._value

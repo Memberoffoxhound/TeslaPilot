@@ -1,3 +1,4 @@
+import functools
 import math
 import numpy as np
 import raylib_nb as rl
@@ -113,26 +114,35 @@ def _outline_point(cx: float, cy: float, hw: float, hh: float, heading_deg: floa
   return cx + hw * dx, cy + hh * dy
 
 
-def _draw_heading_fan(cx: float, cy: float, w: float, h: float, heading: float, color: rl.Color) -> None:
-  # Stock dm_cone styling along the shape outline: 73 deg span, radial alpha 0->251, hard angular ends
+FAN_N_ANG, FAN_N_RAD = 20, 10
+
+
+@functools.lru_cache(maxsize=256)
+def _heading_fan_strips(cx: float, cy: float, w: float, h: float, heading: float) -> tuple[tuple[float, list], ...]:
   badge_r = min(w, h) / 2
   outer_in = badge_r * (1.0 - FAN_DEST * FAN_OUTER)
   inner_in = badge_r * (1.0 - FAN_DEST * FAN_INNER)
   if w / 2 - inner_in <= 1 or h / 2 - inner_in <= 1:
-    return
-  n_ang, n_rad = 20, 10
-  for j in range(n_rad):
-    t0, t1 = j / n_rad, (j + 1) / n_rad
-    col = rl.Color(color.r, color.g, color.b, int(color.a * FAN_PEAK_ALPHA * (t0 + t1) / 2))
+    return ()
+  strips = []
+  for j in range(FAN_N_RAD):
+    t0, t1 = j / FAN_N_RAD, (j + 1) / FAN_N_RAD
     i0 = inner_in + (outer_in - inner_in) * t0
     i1 = inner_in + (outer_in - inner_in) * t1
     pts = []
-    for i in range(n_ang):
-      ang = heading - FAN_SPAN / 2 + FAN_SPAN * i / (n_ang - 1)
+    for i in range(FAN_N_ANG):
+      ang = heading - FAN_SPAN / 2 + FAN_SPAN * i / (FAN_N_ANG - 1)
       # outer then inner so the strip winds the way the software renderer fills
       pts.append(_outline_point(cx, cy, w / 2 - i1, h / 2 - i1, ang))
       pts.append(_outline_point(cx, cy, w / 2 - i0, h / 2 - i0, ang))
-    rl.draw_triangle_strip(pts, len(pts), col)
+    strips.append((FAN_PEAK_ALPHA * (t0 + t1) / 2, pts))
+  return tuple(strips)
+
+
+def _draw_heading_fan(cx: float, cy: float, w: float, h: float, heading: float, color: rl.Color) -> None:
+  # Stock dm_cone styling along the shape outline: 73 deg span, radial alpha 0->251, hard angular ends
+  for alpha, pts in _heading_fan_strips(cx, cy, w, h, round(heading * 2) / 2):  # 0.5 deg steps
+    rl.draw_triangle_strip(pts, len(pts), rl.Color(color.r, color.g, color.b, int(color.a * alpha)))
 
 
 def _nav_torque_top(x: float, rect_y: float, rect_h: float, torque: float = 1.0) -> float:

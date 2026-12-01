@@ -8,7 +8,7 @@ from openpilot.common.params import Params
 from openpilot.common.time_helpers import system_time_valid
 from openpilot.selfdrive.ui.mici.layouts.settings.device.prime import PrimeScroller
 from openpilot.system.ui.widgets.scroller import NavRawScrollPanel, NavScroller
-from openpilot.selfdrive.ui.layouts.settings.common import calib_button_value
+from openpilot.selfdrive.ui.layouts.settings.common import CalibValue
 from openpilot.selfdrive.ui.mici.widgets.info import InfoLayoutMici
 from openpilot.selfdrive.ui.mici.widgets.button import BigButton, BigCircleButton, BigToggle, BigParamControl
 from openpilot.selfdrive.ui.mici.widgets.dialog import BigDialog, BigConfirmationDialog
@@ -95,13 +95,13 @@ class ResetCalibrationButton(EngagedConfirmationButton):
 
   def __init__(self, icon: rl.Texture, callback: Callable[[], None]):
     super().__init__("reset calibration", "reset", icon, callback)
-    self._params = Params()
+    self._calib = CalibValue(Params(), compact=True)
     self._sub_label.set_font_size(28)
     self._sub_label.set_line_height(0.92)
     self.refresh()
 
   def refresh(self):
-    value = calib_button_value(self._params, compact=True)
+    value = self._calib()
     if value != self.value:
       self.set_value(value)
 

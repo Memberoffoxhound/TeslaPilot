@@ -206,6 +206,7 @@ class LongModeBadge(Widget):
       for name, m in MAKES.items() if m.logo is not None
     }
     self._font = gui_app.font(FontWeight.BOLD)
+    self._fit: dict = {}
     self._op = False
     self._make_name = "generic"
     self._make = MAKES["generic"]
@@ -226,17 +227,23 @@ class LongModeBadge(Widget):
     self._logo_w = float(self.OP_LOGO_W if self._op else self._make.logo_wh[0])
     self._sync_rect()
 
-  def _draw_text_icon(self, rows: tuple[str, str], x: float, y: float, w: float) -> None:
+  def _fit_text(self, rows: tuple[str, str], w: float) -> tuple[int, list]:
     # STOCK / ACC: largest bold size in the 50px slot; STOCK targets ~48px wide, tight rows
-    pad, gap = 1.0, 1.0
-    fsz = 40
-    while fsz > 8:
-      sizes = [measure_text_cached(self._font, row, fsz) for row in rows]
-      # measure is a hair wider than ink; allow ~1px so STOCK ink can hit ~48
-      if max(s.x for s in sizes) <= w + 1 and sum(s.y for s in sizes) + gap <= self.H - 2 * pad:
-        break
-      fsz -= 1
-    sizes = [measure_text_cached(self._font, row, fsz) for row in rows]
+    if (rows, w) not in self._fit:
+      pad, gap = 1.0, 1.0
+      fsz = 40
+      while fsz > 8:
+        sizes = [measure_text_cached(self._font, row, fsz) for row in rows]
+        # measure is a hair wider than ink; allow ~1px so STOCK ink can hit ~48
+        if max(s.x for s in sizes) <= w + 1 and sum(s.y for s in sizes) + gap <= self.H - 2 * pad:
+          break
+        fsz -= 1
+      self._fit[(rows, w)] = (fsz, [measure_text_cached(self._font, row, fsz) for row in rows])
+    return self._fit[(rows, w)]
+
+  def _draw_text_icon(self, rows: tuple[str, str], x: float, y: float, w: float) -> None:
+    gap = 1.0
+    fsz, sizes = self._fit_text(rows, w)
     block = sum(s.y for s in sizes) + gap
     cy = y + (self.H - block) / 2
     for row, sz in zip(rows, sizes, strict=True):
