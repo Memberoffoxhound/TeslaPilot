@@ -7,6 +7,7 @@ from pathlib import Path
 
 import pytest
 
+from openpilot.common.params_compat import put_bool
 from openpilot.selfdrive.car import park_offroad as po
 from openpilot.selfdrive.car import tesla_step_aside as tsa
 from openpilot.conftest import FakeParams
@@ -459,7 +460,7 @@ def test_stale_params_library_reads_raw_file(tmp_path):
       raise KeyError(key)
   p = Stale(tmp_path, {})
   assert po.not_parked(p)
-  po.put_bool(p, "ParkOffroad", True)
+  put_bool(p, "ParkOffroad", True)
   po.put(p, "CarParams", cp_bytes(), cp_bytes())
   po.put_state(p, po.PARKED)
   assert (tmp_path / "ParkOffroad").read_bytes() == b"1"

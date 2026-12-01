@@ -22,10 +22,9 @@ No openpilot imports at the top level, so it unit-tests without a build.
 from __future__ import annotations
 
 import functools
-from collections.abc import Callable
-from typing import NamedTuple
 
-from openpilot.common.params_compat import get, get_bool, is_set, put, put_bool as put_bool
+from openpilot.common.params_compat import get, get_bool, is_set, put, put_bool
+from openpilot.selfdrive.car.tesla_step_aside import AUTOPARK_ACTIVE_STATES
 
 PARAM_ENABLED = "ParkOffroad"           # Settings toggle (PERSISTENT, default 0)
 PARAM_STATE = "ParkOffroadState"        # parkd's output (CLEAR_ON_MANAGER_START only: manager's
@@ -43,12 +42,12 @@ IGN_OFF_CLEAR_S = 5.0    # latched: ignition must stay off this long to count as
 
 ADDR_DI_SYSTEM_STATUS = 0x118
 ADDR_DI_STATE = 0x286
+PARK_ADDRS = frozenset({ADDR_DI_SYSTEM_STATUS, ADDR_DI_STATE})
 PARTY_BUS = 0
 
 GEAR_P, GEAR_R, GEAR_N, GEAR_D = 1, 2, 3, 4
 VALID_GEARS = frozenset({GEAR_P, GEAR_R, GEAR_N, GEAR_D})
 RETURN_GEARS = frozenset({GEAR_R, GEAR_D})
-AUTOPARK_ACTIVE_STATES = frozenset({2, 3, 4, 5, 7, 9})   # same set as tesla_step_aside
 
 
 def _checksum_ok(addr: int, dat: bytes) -> bool:
@@ -86,17 +85,6 @@ def sample_batch(packets) -> tuple[int | None, int | None]:
     if a is not None and autopark not in AUTOPARK_ACTIVE_STATES:
       autopark = a
   return gear, autopark
-
-
-class ParkSource(NamedTuple):
-  addrs: frozenset
-  sample: Callable    # (packets) -> (gear, autopark)
-
-
-# another brand only needs its own decoder here; the rest is brand-free
-PARK_SOURCES: dict[str, ParkSource] = {
-  "tesla": ParkSource(frozenset({ADDR_DI_SYSTEM_STATUS, ADDR_DI_STATE}), sample_batch),
-}
 
 
 class ParkOffroad:
@@ -279,11 +267,9 @@ def main() -> None:
 
   params = Params()
   put_state(params, NONE, block=True)    # valid from the first loop, whatever a previous run left
-  # gear frames mean something else on other brands: idle unless the last car has a park source
-  source = PARK_SOURCES.get(brand(params))
-  while source is None:
+  # gear frames mean something else on other brands: idle unless the last car is a Tesla
+  while brand(params) != "tesla":
     time.sleep(5.0)
-    source = PARK_SOURCES.get(brand(params))
 
   can_sock = messaging.sub_sock("can", timeout=0)  # not conflated: 10 Hz DI_state must not be dropped
   sm = messaging.SubMaster(["pandaStates", "selfdriveState", "managerState"])
@@ -294,8 +280,8 @@ def main() -> None:
   try:
     while True:
       sm.update(0)
-      gear, autopark = source.sample(((f.address, f.src, bytes(f.dat)) for f in m.can if f.address in source.addrs)
-                                     for m in messaging.drain_sock(can_sock))
+      gear, autopark = sample_batch(((f.address, f.src, bytes(f.dat)) for f in m.can if f.address in PARK_ADDRS)
+                                    for m in messaging.drain_sock(can_sock))
       now = time.monotonic()
       # last pandaStates within PANDA_TIMEOUT_S (hardwared's own ignition source), not sm.alive:
       # a scheduling hiccup must not read as ignition off
