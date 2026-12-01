@@ -43,21 +43,25 @@ def _wordmark_font() -> rl.Font:
   return gui_app.font(FontWeight.DISPLAY)
 
 
-_LABEL_FONT: rl.Font | None = None
-
-
+@functools.cache
 def _label_font() -> rl.Font:
   # mipmapped Inter Bold so small letters render cleanly
-  global _LABEL_FONT
-  if _LABEL_FONT is None:
-    cps = list(range(32, 127))
-    with as_file(FONT_DIR) as fs:
-      font = rl.load_font_ex((fs / FontWeight.BOLD).as_posix(), 200, cps, len(cps))
-    if font.glyphCount > 0:
-      rl.gen_texture_mipmaps(font.texture)
-      rl.set_texture_filter(font.texture, rl.TextureFilter.TEXTURE_FILTER_TRILINEAR)
-    _LABEL_FONT = font if font.glyphCount > 0 else gui_app.font(FontWeight.BOLD)
-  return _LABEL_FONT
+  cps = list(range(32, 127))
+  with as_file(FONT_DIR) as fs:
+    font = rl.load_font_ex((fs / FontWeight.BOLD).as_posix(), 200, cps, len(cps))
+  if font.glyphCount == 0:
+    return gui_app.font(FontWeight.BOLD)
+  rl.gen_texture_mipmaps(font.texture)
+  rl.set_texture_filter(font.texture, rl.TextureFilter.TEXTURE_FILTER_TRILINEAR)
+  return font
+
+
+def _hit_box(w) -> rl.Rectangle:
+  # padded tap target around a visible icon
+  if w is None or not w.is_visible:
+    return rl.Rectangle(0, 0, 0, 0)
+  r = w.rect
+  return rl.Rectangle(r.x - 8, r.y - 8, r.width + 16, r.height + 8)
 
 # wake animation: (start, duration, slide distance) in seconds and px
 WAKE_TITLE = (0.0, 0.8, 44)
@@ -386,19 +390,12 @@ class MiciHomeLayout(Widget):
     self._alerts_pill.set_alert_count_callback(alert_count_callback, alert_icon_callback)
 
   def _handle_mouse_release(self, mouse_pos: MousePos):
-    if self._on_mads_click and self._mads_hit.width > 0 and rl.check_collision_point_rec(rl.Vector2(mouse_pos.x, mouse_pos.y), self._mads_hit):
-      self._on_mads_click()
-      return
-    if self._on_ssa_click and self._ssa_hit.width > 0 and rl.check_collision_point_rec(rl.Vector2(mouse_pos.x, mouse_pos.y), self._ssa_hit):
-      self._on_ssa_click()
-      return
-    if self._on_models_click and self._accel_hit.width > 0 and rl.check_collision_point_rec(rl.Vector2(mouse_pos.x, mouse_pos.y), self._accel_hit):
-      self._on_models_click()
-      return
-    if (self._on_stats_click and self._trip_hit.width > 0 and
-        rl.check_collision_point_rec(rl.Vector2(mouse_pos.x, mouse_pos.y), self._trip_hit)):
-      self._on_stats_click()
-      return
+    pos = rl.Vector2(mouse_pos.x, mouse_pos.y)
+    for click, hit in ((self._on_mads_click, self._mads_hit), (self._on_ssa_click, self._ssa_hit),
+                       (self._on_models_click, self._accel_hit), (self._on_stats_click, self._trip_hit)):
+      if click and hit.width > 0 and rl.check_collision_point_rec(pos, hit):
+        click()
+        return
     if mouse_pos.x - self.rect.x > self.rect.width - ALERTS_ZONE_WIDTH:
       if self._on_alerts_click and self._alert_count_callback and self._alert_count_callback() > 0:
         self._on_alerts_click()
@@ -500,20 +497,11 @@ class MiciHomeLayout(Widget):
 
     footer_rect = rl.Rectangle(self.rect.x + HOME_PADDING, self.rect.y + self.rect.height - 48, self.rect.width - HOME_PADDING, 48)
     self._status_bar_layout.render(footer_rect)
-    if self._mads_badge.is_visible:
-      r = self._mads_badge.rect
-      self._mads_hit = rl.Rectangle(r.x - 8, r.y - 8, r.width + 16, r.height + 8)
-    else:
-      self._mads_hit = rl.Rectangle(0, 0, 0, 0)
-    if self._ssa_icon.is_visible:
-      r = self._ssa_icon.rect
-      self._ssa_hit = rl.Rectangle(r.x - 8, r.y - 8, r.width + 16, r.height + 8)
-    else:
-      self._ssa_hit = rl.Rectangle(0, 0, 0, 0)
+    self._mads_hit = _hit_box(self._mads_badge)
+    self._ssa_hit = _hit_box(self._ssa_icon)
     # the accelerator icon opens Settings > Models
-    accel = next((w for w in (self._chestnut_icon, self._chestnut_loading_icon, self._chestnut_failed_icon, self._chestnut_fill_icon)
-                  if w.is_visible), None)
-    self._accel_hit = rl.Rectangle(accel.rect.x - 8, accel.rect.y - 8, accel.rect.width + 16, accel.rect.height + 8) if accel else rl.Rectangle(0, 0, 0, 0)
+    self._accel_hit = _hit_box(next((w for w in (self._chestnut_icon, self._chestnut_loading_icon, self._chestnut_failed_icon,
+                                                 self._chestnut_fill_icon) if w.is_visible), None))
 
     self._alerts_pill.set_position(self.rect.x + self.rect.width - self._alerts_pill.rect.width - HOME_PADDING,
                                    self.rect.y + self.rect.height - self._alerts_pill.rect.height)
