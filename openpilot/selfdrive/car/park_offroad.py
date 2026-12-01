@@ -21,6 +21,7 @@ No openpilot imports at the top level, so it unit-tests without a build.
 """
 from __future__ import annotations
 
+import functools
 from collections.abc import Callable
 from typing import NamedTuple
 
@@ -223,15 +224,18 @@ def apply_tesla_default(params, car_brand: str) -> bool:
 
 # -- hooks ---------------------------------------------------------------------
 
+@functools.lru_cache(maxsize=4)
+def _brand_of(raw: bytes) -> str:
+  from opendbc.car.structs import car
+  with car.CarParams.from_bytes(raw) as cp:
+    return str(cp.brand)
+
+
 def brand(params, key: str = "CarParams") -> str:
   """brand from a CarParams param, '' when unset or unreadable."""
   try:
     raw = get(params, key)
-    if not raw:
-      return ""
-    from opendbc.car.structs import car
-    with car.CarParams.from_bytes(raw) as cp:
-      return str(cp.brand)
+    return _brand_of(bytes(raw)) if raw else ""
   except Exception:
     return ""
 
@@ -246,6 +250,9 @@ class OffroadTimer:
   doesn't count toward the shutdown delays."""
 
   def __init__(self) -> None:
+    self.reset()
+
+  def reset(self) -> None:
     self._parked_off = False
     self._ignition_prev = False
 

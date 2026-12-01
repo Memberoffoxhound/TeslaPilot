@@ -437,7 +437,7 @@ def hardware_thread(end_event, hw_queue) -> None:
 
     # Park-offroad: the shutdown timer starts at ignition off, as without it
     if park_offroad.brand(params) != "tesla":
-      park_timer = park_offroad.OffroadTimer()
+      park_timer.reset()
     off_ts = park_timer.update(onroad_conditions["not_parked"], started_ts is not None, onroad_conditions["ignition"],
                                off_ts, time.monotonic())
 
