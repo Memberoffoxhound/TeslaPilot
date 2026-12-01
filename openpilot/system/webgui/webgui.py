@@ -23,7 +23,7 @@ CSP = ("default-src 'self'; script-src 'unsafe-inline'; style-src 'unsafe-inline
 
 
 def safe_file(d: Path, name: str) -> Path | None:
-  if not NAME_RE.match(name or "") or not name.endswith(".png") or ".." in name:
+  if not NAME_RE.match(name or "") or not name.endswith(".png"):
     return None
   f = d / name
   if f.is_symlink() or f.resolve().parent != d.resolve() or not f.is_file():
