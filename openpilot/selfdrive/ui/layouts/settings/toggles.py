@@ -1,11 +1,7 @@
 from openpilot.cereal import log
 from openpilot.common.params import Params, UnknownKeyName
-from openpilot.selfdrive.ui.layouts.settings.common import (
-  lane_color_label, next_lane_color, onroad_ui_label, next_onroad_ui,
-  compass_size_label, next_compass_size,
-)
 from openpilot.system.ui.widgets import Widget
-from openpilot.system.ui.widgets.list_view import ListItem, multiple_button_item, toggle_item, button_item
+from openpilot.system.ui.widgets.list_view import ListItem, multiple_button_item, toggle_item
 from openpilot.system.ui.widgets.scroller_tici import Scroller
 from openpilot.system.ui.widgets.confirm_dialog import ConfirmDialog
 from openpilot.system.ui.lib.application import gui_app
@@ -34,15 +30,6 @@ DESCRIPTIONS = {
     "Auto Lane Change uses Tesla's built-in blind spot monitoring to check for a vehicle in the adjacent lane prior to merging. " +
     "You are still responsible for ensuring the lane of travel is clear and agree to intervene as necessary. " +
     "When off, a steering-wheel nudge is required (stock openpilot). Based on rav4kumar's implementation of Automatic Lane Change (sunnypilot)."
-  ),
-  "LaneColor": tr_noop(
-    "Theme. Tesla paints lanes, steering wheel, confidence, compass, and DM Autopilot blue. Openpilot is stock green. Wheel uses the same alpha as the lanes."
-  ),
-  "CustomOnroadUi": tr_noop(
-    "Stock UI is comma's onroad HUD. Custom UI is this fork's onroad overlays, starting with a compass heading."
-  ),
-  "CompassSize": tr_noop(
-    "Theme. Custom onroad compass: small (left, hides with MAX) or large (top-right, stays engaged)."
   ),
   "SetSpeedAssist": tr_noop(
     "Accelerate up to the set speed, or the personality's following distance behind a lead, when the driving model " +
@@ -158,27 +145,6 @@ class TogglesLayout(Widget):
       icon="speed_limit.png"
     )
 
-    self._onroad_ui_setting = button_item(
-      lambda: tr("Theme: Onroad UI"),
-      lambda: tr(onroad_ui_label(self._params)),
-      description=lambda: tr(DESCRIPTIONS["CustomOnroadUi"]),
-      callback=self._cycle_onroad_ui,
-    )
-
-    self._lane_color_setting = button_item(
-      lambda: tr("Theme"),
-      lambda: tr(lane_color_label(self._params)),
-      description=lambda: tr(DESCRIPTIONS["LaneColor"]),
-      callback=self._cycle_lane_color,
-    )
-
-    self._compass_size_setting = button_item(
-      lambda: tr("Theme: Compass Size"),
-      lambda: tr(compass_size_label(self._params)),
-      description=lambda: tr(DESCRIPTIONS["CompassSize"]),
-      callback=self._cycle_compass_size,
-    )
-
     self._toggles: dict[str, ListItem] = {}
     self._initial_cruise_speed = ListItem(
       title=lambda: tr("Initial Max Speed"),
@@ -219,9 +185,6 @@ class TogglesLayout(Widget):
       # insert longitudinal personality after NDOG toggle
       if param == "DisengageOnAccelerator":
         self._toggles["LongitudinalPersonality"] = self._long_personality_setting
-        self._toggles["CustomOnroadUi"] = self._onroad_ui_setting
-        self._toggles["LaneColor"] = self._lane_color_setting
-        self._toggles["CompassSize"] = self._compass_size_setting
         self._toggles["InitialCruiseSpeedKph"] = self._initial_cruise_speed
 
     self._scroller = Scroller(list(self._toggles.values()), line_separator=True, spacing=0)
@@ -322,12 +285,3 @@ class TogglesLayout(Widget):
 
   def _set_longitudinal_personality(self, button_index: int):
     self._params.put("LongitudinalPersonality", button_index, block=True)
-
-  def _cycle_onroad_ui(self):
-    self._params.put("CustomOnroadUi", next_onroad_ui(self._params), block=True)
-
-  def _cycle_lane_color(self):
-    self._params.put("LaneColor", next_lane_color(self._params), block=True)
-
-  def _cycle_compass_size(self):
-    self._params.put("CompassSize", next_compass_size(self._params), block=True)
