@@ -14,11 +14,11 @@ from openpilot.common.swaglog import cloudlog
 
 from openpilot.system import micd
 from openpilot.common.hardware import HARDWARE
+from openpilot.system.ui.lib.screenshot import SHOT_PLAY
 
 SAMPLE_RATE = 48000
 SAMPLE_BUFFER = 4096 # (approx 100ms)
 MAX_VOLUME = 1.0
-SHOT_PLAY = "/data/screenshot_play"  # set by system/ui/lib/screenshot.py
 FLAG_POLL_S = 0.2
 MIN_VOLUME = 0.1
 ALERT_RAMP_TIME = 4 # seconds to ramp critical alerts to max volume

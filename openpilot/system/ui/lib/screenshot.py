@@ -5,7 +5,6 @@ import time
 import zlib
 
 import numpy as np
-import raylib_nb as rl
 
 from openpilot.common.swaglog import cloudlog
 
@@ -74,6 +73,7 @@ class ScreenShotter:
   def draw_flash(self, width: int, height: int, dt: float) -> None:
     if self.flash <= 0:
       return
+    import raylib_nb as rl  # soundd imports this module for SHOT_PLAY
     a = int(255 * self.flash)
     rl.draw_rectangle(0, 0, width, height, rl.Color(255, 255, 255, a))
     self.flash = max(0.0, self.flash - dt / 0.22)
