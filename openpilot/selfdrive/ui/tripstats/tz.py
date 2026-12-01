@@ -23,10 +23,15 @@ DAYS = ("mon", "tue", "wed", "thu", "fri", "sat", "sun")    # index = date.weekd
 SUNDAY = 6
 
 
+@cache
+def _grid(grid: Path = GRID) -> tuple[dict, bytes]:
+  head, runs = zlib.decompress(grid.read_bytes()).split(b"\n", 1)
+  return json.loads(head), runs
+
+
 def zone_at(lat: float, lon: float, grid: Path = GRID) -> str:
   """IANA zone at lat / lon. Accurate except within a few km of a zone border."""
-  head, runs = zlib.decompress(grid.read_bytes()).split(b"\n", 1)
-  h = json.loads(head)
+  h, runs = _grid(grid)
   step = h["step"]
   nlat, nlon = round(180 / step), round(360 / step)
   target = min(max(int((90 - lat) / step), 0), nlat - 1) * nlon + int(((lon + 180) % 360) / step) % nlon
