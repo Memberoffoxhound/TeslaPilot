@@ -1,40 +1,5 @@
-"""Tesla step-aside: let Tesla's own Autosteer / FSD / Summon drive, untouched.
-
-When Tesla's Self-Driving selection is Autosteer or FSD (anything but TACC),
-or stock Autopilot / FSD / Autopark is active, openpilot goes passive: card
-publishes CarParams with passive=True and safetyModel noOutput, so the panda
-never closes the harness relay and Tesla's frames pass through unchanged. The
-UI shows "Tesla FSD/Autopilot active" for ~5 s, then turns the display off
-(touch wakes it). When Tesla is back on TACC and idle, openpilot comes back
-through an onroad cycle (OnroadCycleRequested), with no reboot.
-
-Why at startup, before CarParams: on route 3e2de7ed673817c2/0000000d the car
-was driving itself on FSD from power-on. The panda stayed in ELM327 (relay
-open) until card + selfdrived had started, ~9.8 s later. Then it switched to
-tesla safety mode, which blocks AP's DAS_steeringControl (type 4 = FSD) and
-puts openpilot's own frames on the car's bus. FSD stopped 2.4 s later. The
-relay is open during fingerprinting, and the AP's frames (bus 2) are on CAN,
-so card can see Tesla in charge before it ever asks for tesla safety mode.
-
-Signals (all read from the AP side, bus 2, except DI_state, bus 0):
-  active (verified on the route above):
-    DAS_status.DAS_autopilotState in 3-6 (ACTIVE_*), 8 (ABORTING)
-    DAS_steeringControl.DAS_steeringControlType == 4 (FSD)
-    DI_state.DI_autoparkState in 2/3/4/5/7/9 (not verified on HW4: no Summon log)
-  selected but idle (heuristic, from one FSD route vs. 31 TACC segments):
-    DAS_control.DAS_accState == 13 (ACC_CANCEL_GENERIC_SILENT) for >= 1.5 s.
-      FSD selected: 13 for the whole route, including parked after FSD stopped.
-      TACC selected: 0 (ACC_CANCEL_GENERIC) idle, 4 (ACC_ON) cruising; 13 only
-      in <= 0.41 s blips (the scroll-wheel cancel).
-    DAS_status.DAS_autopilotState == 2 (AVAILABLE), held 2 s: seen with FSD
-      selected while parked; never seen in 31 TACC segments (always 1).
-  DAS_settings.DAS_autosteerEnabled is not used: it read 0 throughout FSD, and
-  DAS_settings was byte-identical between the FSD and TACC routes.
-
-Kept free of openpilot and opendbc imports at the top level so it unit-tests
-without a build. Params keys are read tolerantly: a prebuilt params library
-older than these keys falls back to the raw params file.
-"""
+# Tesla step aside: Tesla Autosteer, FSD and Summon drive untouched. Signals and the why: HIGHLAND.md.
+# No openpilot or opendbc imports at the top level, so it unit-tests without a build.
 from __future__ import annotations
 
 from dataclasses import dataclass

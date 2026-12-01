@@ -92,6 +92,20 @@ Every file comma keeps in LFS is a normal git blob here (`.gitattributes` exempt
 
 `python3 scripts/teslapilot_lfs.py` checks this (`--fix` converts newly added LFS files). `selfdrive/test/test_no_lfs_pointers.py` runs it in the test suite.
 
+## Tesla step aside
+
+When Tesla's Self-Driving selection is Autosteer or FSD (anything but TACC), or stock Autopilot, FSD or Autopark is active, TeslaPilot goes passive: card publishes CarParams with `passive=True` and safetyModel `noOutput`, so the panda never closes the harness relay and Tesla's frames pass through unchanged. The UI shows "Tesla FSD/Autopilot active" for about 5 s, then turns the display off (touch wakes it). When Tesla is back on TACC and idle, TeslaPilot comes back through an onroad cycle (`OnroadCycleRequested`), with no reboot.
+
+It is decided at startup, before CarParams. On route `3e2de7ed673817c2/0000000d` the car was driving itself on FSD from power-on. The panda stayed in ELM327 (relay open) until card and selfdrived had started, about 9.8 s later. Then it switched to tesla safety mode, which blocks AP's `DAS_steeringControl` (type 4 = FSD) and puts TeslaPilot's own frames on the car's bus. FSD stopped 2.4 s later. The relay is open during fingerprinting and the AP's frames (bus 2) are on CAN, so card can see Tesla in charge before it ever asks for tesla safety mode.
+
+Signals, all from the AP side (bus 2) except `DI_state` (bus 0):
+
+- Active (verified on the route above): `DAS_status.DAS_autopilotState` in 3 to 6 (`ACTIVE_*`) or 8 (`ABORTING`); `DAS_steeringControl.DAS_steeringControlType == 4` (FSD); `DI_state.DI_autoparkState` in 2/3/4/5/7/9 (not verified on HW4: no Summon log).
+- Selected but idle (heuristic, from one FSD route against 31 TACC segments): `DAS_control.DAS_accState == 13` (`ACC_CANCEL_GENERIC_SILENT`) for at least 1.5 s. With FSD selected it reads 13 for the whole route, including parked after FSD stopped. With TACC selected it reads 0 (`ACC_CANCEL_GENERIC`) idle and 4 (`ACC_ON`) cruising, with 13 only in blips of at most 0.41 s (the scroll-wheel cancel). Also `DAS_status.DAS_autopilotState == 2` (`AVAILABLE`) held 2 s: seen with FSD selected while parked, never in 31 TACC segments (always 1).
+- `DAS_settings.DAS_autosteerEnabled` is not used: it read 0 throughout FSD, and `DAS_settings` was byte-identical between the FSD and TACC routes.
+
+Params keys are read tolerantly (`common/params_compat.py`): a prebuilt params library older than these keys falls back to the raw params file.
+
 ## Safety
 
 Does not touch driver monitoring, actuation checks, or panda safety. See [SAFETY.md](SAFETY.md).
