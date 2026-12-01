@@ -11,7 +11,7 @@ from openpilot.selfdrive.ui.ui_state import ui_state, UIStatus, ChestnutState
 from openpilot.selfdrive.ui.mici.widgets.fill_icon import draw_progress
 from openpilot.selfdrive.ui.layouts.settings.common import (
   custom_onroad_ui, heading_deg, heading_letter, compass_size, COMPASS_LARGE,
-  tesla_theme, theme_color, theme_rgb, THEME_TESLA_RGB,
+  theme_color, theme_rgb,
 )
 from openpilot.system.ui.lib.application import gui_app, FontWeight, ASSETS_DIR
 from openpilot.system.ui.lib.multilang import tr
@@ -415,7 +415,7 @@ class HudRenderer(Widget):
     mads_active = ui_state.started and mads.enabled and mads.active and not ui_state.engaged
     engaged = self._status.weight(UIStatus.ENGAGED)
     critical = self._wheel_critical_filter.update(self._show_wheel_critical) * (1.0 if mads_active else engaged)
-    green = rl.Color(*THEME_TESLA_RGB, 255) if tesla_theme() else WHEEL_GREEN
+    green = theme_color()
     status_color = self._status.color({UIStatus.ENGAGED: green, UIStatus.OVERRIDE: WHEEL_WHITE, UIStatus.DISENGAGED: WHEEL_WHITE})
     wheel_color = lerp_color(status_color, WHEEL_ORANGE, critical)
     wheel_txt = self._txt_wheel

@@ -8,7 +8,7 @@ from openpilot.system.ui.widgets import Widget
 from openpilot.selfdrive.ui.mici.onroad import glow_highlight_texture
 from openpilot.selfdrive.ui.mici.onroad.status import lerp_color
 from openpilot.selfdrive.ui.ui_state import ui_state
-from openpilot.selfdrive.ui.layouts.settings.common import tesla_theme, THEME_TESLA_RGB, THEME_OPENPILOT_RGB
+from openpilot.selfdrive.ui.layouts.settings.common import theme_rgb, THEME_OPENPILOT_RGB
 
 
 AlertSize = log.SelfdriveState.AlertSize
@@ -142,7 +142,7 @@ class DriverStateRenderer(Widget):
       )
 
       if not self._lines:
-        accent = THEME_TESLA_RGB if tesla_theme() else CONE_COLOR_GREEN
+        accent = theme_rgb()
         r = int(round(accent[0] * green_amount + CONE_COLOR_ORANGE[0] * (1 - green_amount)))
         g = int(round(accent[1] * green_amount + CONE_COLOR_ORANGE[1] * (1 - green_amount)))
         b = int(round(accent[2] * green_amount + CONE_COLOR_ORANGE[2] * (1 - green_amount)))
@@ -180,7 +180,7 @@ class DriverStateRenderer(Widget):
     start_y = center_y + (line_offset + line_length) * math.sin(math.radians(angle))
     end_x = start_x + line_length * math.cos(math.radians(angle))
     end_y = start_y + line_length * math.sin(math.radians(angle))
-    r, g, b = THEME_TESLA_RGB if tesla_theme() else CONE_COLOR_GREEN
+    r, g, b = theme_rgb()
     color = rl.Color(r, g, b, 255)
 
     if grey:
