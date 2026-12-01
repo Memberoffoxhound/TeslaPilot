@@ -27,11 +27,10 @@ def leg_steps(legs) -> list:
   # The steps of all legs in driving order, dropping the "arrive" step that ends each leg but the last.
   steps = []
   for index, leg in enumerate(legs):
-    leg_steps = list(leg['steps'])
-    is_last_leg = index == len(legs) - 1
-    if not is_last_leg and leg_steps and leg_steps[-1].get('maneuver', {}).get('type') == 'arrive':
-      leg_steps = leg_steps[:-1]
-    steps.extend(leg_steps)
+    leg_list = list(leg['steps'])
+    if index < len(legs) - 1 and leg_list and leg_list[-1].get('maneuver', {}).get('type') == 'arrive':
+      leg_list = leg_list[:-1]
+    steps.extend(leg_list)
   return steps
 
 

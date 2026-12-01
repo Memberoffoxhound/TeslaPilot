@@ -11,8 +11,4 @@ MAX_TOKEN_LENGTH = 512
 
 
 def valid_mapbox_token(token) -> bool:
-  if not isinstance(token, str):
-    return False
-  if len(token) > MAX_TOKEN_LENGTH:
-    return False
-  return PUBLIC_TOKEN_PATTERN.fullmatch(token) is not None
+  return isinstance(token, str) and len(token) <= MAX_TOKEN_LENGTH and PUBLIC_TOKEN_PATTERN.fullmatch(token) is not None
