@@ -189,7 +189,7 @@ class World:
         if self.card.render(rect):
           shown = "card"
         elif ui.park.parked:
-          shown = "shift to D or R"
+          shown = "shift to D only"
         elif ui.ignition:
           shown = "openpilot can't start"
         else:
@@ -256,7 +256,7 @@ def test_short_trip_parked_shows_the_parked_label(dsc, monkeypatch):
   park_offroad(w)
   assert w.page == "home" and w.home_scrolls == 1   # stock: straight to home
   w.page = "onroad"
-  assert set(w.run(1)) == {"shift to D or R"}
+  assert set(w.run(1)) == {"shift to D only"}
 
 
 def test_ignition_off_keeps_the_card_until_the_next_drive(dsc, monkeypatch):

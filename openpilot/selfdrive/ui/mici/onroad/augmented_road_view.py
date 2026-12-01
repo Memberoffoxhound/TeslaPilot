@@ -209,7 +209,7 @@ class AugmentedRoadView(CameraView):
       self._offroad_label.set_font_size(46)
       self._offroad_sublabel.set_text("system booting")
     elif ui_state.park.parked:
-      self._offroad_label.set_text("shift to D or R")
+      self._offroad_label.set_text("shift to D only")
       self._offroad_label.set_font_size(46)
       self._offroad_sublabel.set_text("to use openpilot")
     elif ui_state.ignition and not ui_state.started:
