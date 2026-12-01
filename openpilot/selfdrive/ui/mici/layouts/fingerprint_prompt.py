@@ -12,18 +12,17 @@ from openpilot.selfdrive.ui.ui_state import ui_state
 
 class FingerprintPrompt:
   def __init__(self, parent):
-    self.parent, self.page, self.asked = parent, None, False
+    self.parent, self.page, self.asked, self.cp = parent, None, False, None
 
   @property
   def active(self):
     return self.page is not None and gui_app.widget_in_stack(self.page)
 
   def tick(self):
-    ui = ui_state
-    if not ui.ignition:
+    if not ui_state.ignition:
       self.asked = False
-    cp = ui.sm["carParams"]
-    eligible = ui.started and cp.brand == "mock" and ui.sm.recv_frame["carParams"] > ui.started_frame
+    cp = ui_state.sm["carParams"]
+    eligible = ui_state.started and cp.brand == "mock" and ui_state.sm.recv_frame["carParams"] > ui_state.started_frame
     if self.active and not eligible:
       gui_app.pop_widgets_to(self.parent, instant=True)
       self.page = None

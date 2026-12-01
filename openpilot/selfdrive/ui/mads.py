@@ -4,7 +4,7 @@ from openpilot.sunnypilot.mads.helpers import MADS_NO_ACC_MAIN_BUTTON, get_mads_
 
 MADS_TITLE = "MADS - Modular Assistive Driving System"
 MADS_WELCOME: list = [
-  "MADS - Modular Assistive Driving System",
+  MADS_TITLE,
   "TeslaPilot will continue steering when you cancel cruise while you handle speed.",
   "Engage cruise again to get speed control back.",
 ]
