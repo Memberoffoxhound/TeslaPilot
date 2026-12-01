@@ -1,16 +1,14 @@
-"""Tesla step-aside: the detector, the onroad-cycle state machine, the params
-fallback, and replays of the routes that motivated it.
-
-Fixtures (tests/fixtures/*.csv.gz) are the frames of 0x39B DAS_status,
-0x488 DAS_steeringControl, 0x286 DI_state, 0x2B9 DAS_control and 0x118
-DI_systemStatus (buses 0 and 2) cut from public routes of 3e2de7ed673817c2:
-  - 0000000d--38fdfd7b2f seg 0, t 0-3 s: FSD driving from power-on, relay open
-  - 00000002--1695634c6e seg 0, t 0-9.5 s: TACC selected, parked, relay open
-  - 00000002--1695634c6e seg 4: 20 s around a 0.4 s DAS_accState 13 blip
-    (scroll-wheel cancel) while driving on openpilot
-Set TESLA_STEP_ASIDE_RLOG_DIRS to directories of full rlog.zst files to also
-replay whole TACC segments and the full FSD segment.
-"""
+# Tesla step-aside: the detector, the onroad-cycle state machine, the params
+# fallback, and replays of the routes that motivated it.
+# Fixtures (tests/fixtures/*.csv.gz) are the frames of 0x39B DAS_status,
+# 0x488 DAS_steeringControl, 0x286 DI_state, 0x2B9 DAS_control and 0x118
+# DI_systemStatus (buses 0 and 2) cut from public routes of 3e2de7ed673817c2:
+#   - 0000000d--38fdfd7b2f seg 0, t 0-3 s: FSD driving from power-on, relay open
+#   - 00000002--1695634c6e seg 0, t 0-9.5 s: TACC selected, parked, relay open
+#   - 00000002--1695634c6e seg 4: 20 s around a 0.4 s DAS_accState 13 blip
+#     (scroll-wheel cancel) while driving on openpilot
+# Set TESLA_STEP_ASIDE_RLOG_DIRS to directories of full rlog.zst files to also
+# replay whole TACC segments and the full FSD segment.
 import glob
 import gzip
 import os
@@ -212,7 +210,7 @@ def load_fixture(name):
 
 
 def packets_10ms(frames):
-  """Group frames into 10 ms can packets, the way card drains them."""
+  # Group frames into 10 ms can packets, the way card drains them.
   out, cur, cur_t = [], [], None
   for t, addr, src, dat in frames:
     if cur_t is None:
@@ -300,8 +298,8 @@ RLOG_DIRS = [d for d in os.environ.get("TESLA_STEP_ASIDE_RLOG_DIRS", "").split(o
 
 @pytest.mark.skipif(not RLOG_DIRS, reason="set TESLA_STEP_ASIDE_RLOG_DIRS to replay full rlogs")
 def test_replay_full_rlogs(tmp_path):
-  """Directories named after the route: *0000000d* must step aside at startup;
-  every other segment is TACC selected and must never own the car."""
+  # Directories named after the route: *0000000d* must step aside at startup;
+  # every other segment is TACC selected and must never own the car.
   checked = 0
   for d in RLOG_DIRS:
     for path in sorted(glob.glob(os.path.join(d, "*.zst"))):
@@ -326,8 +324,8 @@ def test_replay_full_rlogs(tmp_path):
 
 
 def test_card_path_against_real_tesla_interface():
-  """card builds TeslaStepAside from the real opendbc CarInterface and reads its
-  parsers. Catches opendbc API drift (e.g. a TeslaFlags member the merge dropped)."""
+  # card builds TeslaStepAside from the real opendbc CarInterface and reads its
+  # parsers. Catches opendbc API drift (e.g. a TeslaFlags member the merge dropped).
   from opendbc.car.tesla.interface import CarInterface
   from openpilot.common.params import Params
   CP = CarInterface.get_non_essential_params("TESLA_MODEL_3")
