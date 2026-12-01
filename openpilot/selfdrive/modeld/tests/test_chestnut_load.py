@@ -1,6 +1,7 @@
 # which big model modeld loads: the downloaded pick, then the bundled one, then the small model
 from pathlib import Path
 
+from openpilot.common.lfs_pointer import POINTER
 from openpilot.selfdrive.modeld import helpers, modeld
 
 
@@ -9,7 +10,7 @@ def test_big_model_file_needs_real_file(tmp_path, monkeypatch):
   path = tmp_path / 'm.pkl'
   monkeypatch.setattr(mh, 'big_model_file', lambda *a, **k: str(path))
   assert helpers.big_model_file() is None
-  path.write_bytes(helpers.LFS_POINTER + b' oid')
+  path.write_bytes(POINTER + b' oid')
   assert helpers.big_model_file() is None
   path.write_bytes(b'SPTGPLN1')
   assert helpers.big_model_file() == str(path)

@@ -15,25 +15,19 @@ import sys
 from pathlib import Path
 
 ROOT = Path(__file__).resolve().parents[1]
-POINTER = b'version https://git-lfs.github.com/spec/v1'
+sys.path.insert(0, str(ROOT))
+from openpilot.common.lfs_pointer import BIG_MODEL, POINTER, is_lfs_pointer
+
 # pointers kept like comma: updated's `tools/lfs.sh pull` and launch replace them
 FETCHED = {
   'openpilot/common/hardware/comma/updater',
-  'openpilot/selfdrive/modeld/models/big_driving_tinygrad.pkl',
+  BIG_MODEL,
 }
 # jetlink's own test fixture for its pointer detection; jetlink has no .gitattributes, so nothing smudges it
 SUBMODULE_ALLOWED = {
   'jetlink_repo/tests/fixtures/pointer_f877d7a0.txt',
 }
 SUBMODULES = ('opendbc_repo', 'panda', 'msgq_repo', 'rednose_repo', 'teleoprtc_repo', 'tinygrad_repo', 'jetlink_repo')
-
-
-def is_pointer(path: Path) -> bool:
-  try:
-    with open(path, 'rb') as f:
-      return f.read(len(POINTER)) == POINTER
-  except OSError:
-    return False
 
 
 def pointers(repo: Path) -> list[str]:
@@ -99,7 +93,7 @@ def fix(repo: Path = ROOT) -> int:
   if not bad:
     return 0
   subprocess.run(['git', 'lfs', 'pull', '--include', ','.join(bad), '--exclude', ''], cwd=repo, check=True)
-  still = [p for p in bad if is_pointer(repo / p)]
+  still = [p for p in bad if is_lfs_pointer(repo / p)]
   if still:
     print('still pointers after pull (add an exemption line in .gitattributes?):', *still, sep='\n  ')
     return 1

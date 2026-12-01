@@ -3,6 +3,7 @@ import time
 from pathlib import Path
 
 from openpilot.common.hardware import AGNOS
+from openpilot.common.lfs_pointer import is_lfs_pointer
 from openpilot.common.hardware.usb import CHESTNUT_USB_PRODUCT, USB_DEVICES_PATH, is_chestnut_usb_id
 
 MODELS_DIR = Path(__file__).resolve().parent / 'models'
@@ -50,15 +51,6 @@ def wait_for_chestnut(timeout: float = 10.) -> None:
     if time.monotonic() - st > timeout:
       raise TimeoutError("chestnut did not enumerate")
     time.sleep(0.1)
-
-LFS_POINTER = b'version https://git-lfs.github.com/spec/v1'
-
-def is_lfs_pointer(path: Path) -> bool:
-  try:
-    with open(path, 'rb') as f:
-      return f.read(len(LFS_POINTER)) == LFS_POINTER
-  except OSError:
-    return False
 
 def chestnut_compiled() -> bool:
   path = modeld_pkl_path(chestnut=True)

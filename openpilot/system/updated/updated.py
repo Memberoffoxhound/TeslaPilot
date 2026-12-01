@@ -13,6 +13,7 @@ from collections import defaultdict
 from pathlib import Path
 
 from openpilot.common.basedir import BASEDIR
+from openpilot.common.lfs_pointer import BIG_MODEL
 from openpilot.common.params import Params
 from openpilot.common.time_helpers import system_time_valid
 from openpilot.common.markdown import parse_markdown
@@ -174,7 +175,6 @@ def init_overlay() -> None:
 
 
 # the bundled big model is never pulled (zoompilot .lfsconfig); a chestnut downloads its model
-BIG_MODEL = "openpilot/selfdrive/modeld/models/big_driving_tinygrad.pkl"
 LFS_EXCLUDE = ["--exclude", BIG_MODEL]
 
 
