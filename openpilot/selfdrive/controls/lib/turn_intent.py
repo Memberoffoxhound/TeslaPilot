@@ -1,4 +1,5 @@
 import math
+import time
 
 from openpilot.cereal import log
 from openpilot.common.constants import CV
@@ -10,6 +11,7 @@ ATI_PARAM = "AutomaticTurnInitiation"
 LEGACY_TURN_PARAMS = ("TurnDesires", "TurnDesiresModelConfirm", "TurnDesiresNav")
 REFRESH_NS = 1_000_000_000
 TURN_SPEED_FORCE = 20 * CV.MPH_TO_MS
+FRAME_CLOCK = getattr(time, "CLOCK_BOOTTIME", time.CLOCK_MONOTONIC)  # camera timestamp_eof clock
 LEFT_MODS = frozenset(("left", "sharpleft"))
 RIGHT_MODS = frozenset(("right", "sharpright"))
 
@@ -19,6 +21,10 @@ def migrate_turn_initiation_params(params) -> None:
     put_bool(params, ATI_PARAM, True, block=True)
   for key in LEGACY_TURN_PARAMS:
     remove(params, key)
+
+
+def frame_clock_ns() -> int:
+  return time.clock_gettime_ns(FRAME_CLOCK)
 
 
 def within_turn_window(speed, distance):

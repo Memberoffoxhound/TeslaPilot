@@ -29,6 +29,7 @@ from openpilot.selfdrive.controls.lib.turn_intent import (
   LEGACY_TURN_PARAMS,
   REFRESH_NS,
   TurnIntent,
+  frame_clock_ns,
   migrate_turn_initiation_params,
   within_turn_window,
 )
@@ -488,3 +489,13 @@ def test_desire_helper_waiting_for_lane(monkeypatch):
   assert helper.waiting_for_lane(cs_fast) is True
   cs_slow = _cs(v_ego=30.0 * CV.MPH_TO_MS, left=True)
   assert helper.waiting_for_lane(cs_slow) is False
+
+
+def test_modeld_observes_frame_eof_on_camera_clock():
+  import time
+  from pathlib import Path
+  if hasattr(time, "CLOCK_BOOTTIME"):
+    assert abs(frame_clock_ns() - time.clock_gettime_ns(time.CLOCK_BOOTTIME)) < 100_000_000
+  src = (Path(__file__).parents[2] / "modeld/modeld.py").read_text()
+  assert "now_ns = frame_clock_ns()" in src
+  assert "turn_intent.observe(sm, modelv2_send.modelV2, model_ns=meta_main.timestamp_eof, now_ns=now_ns," in src

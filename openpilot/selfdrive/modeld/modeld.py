@@ -39,7 +39,7 @@ from openpilot.common.transformations.camera import DEVICE_CAMERAS
 from openpilot.system.camerad.cameras.nv12_info import get_nv12_info
 from openpilot.common.transformations.model import get_warp_matrix
 from openpilot.selfdrive.controls.lib.desire_helper import DesireHelper
-from openpilot.selfdrive.controls.lib.turn_intent import TurnIntent
+from openpilot.selfdrive.controls.lib.turn_intent import TurnIntent, frame_clock_ns
 from openpilot.selfdrive.controls.lib.drive_helpers import get_accel_from_plan, should_stop, smooth_value, get_curvature_from_plan
 from openpilot.selfdrive.modeld.parse_model_outputs import Parser
 from openpilot.selfdrive.modeld.fill_model_msg import fill_model_msg, fill_driving_model_data, fill_pose_msg, PublishState
@@ -416,7 +416,7 @@ def main(demo=False):
       meta_extra = meta_main
 
     sm.update(0)
-    now_ns = time.monotonic_ns()
+    now_ns = frame_clock_ns()
     desire = turn_intent.select(sm, now_ns, DH.desire,
                                 model_stop=bool(prev_action.shouldStop),
                                 waiting_for_lane=DH.waiting_for_lane(sm["carState"]))
@@ -505,7 +505,7 @@ def main(demo=False):
       l_lane_change_prob = desire_state[log.Desire.laneChangeLeft]
       r_lane_change_prob = desire_state[log.Desire.laneChangeRight]
       lane_change_prob = l_lane_change_prob + r_lane_change_prob
-      turn_intent.observe(sm, modelv2_send.modelV2, model_ns=now_ns, now_ns=now_ns,
+      turn_intent.observe(sm, modelv2_send.modelV2, model_ns=meta_main.timestamp_eof, now_ns=now_ns,
                           lane_change_state=DH.lane_change_state)
       DH.update(sm['carState'], sm['carControl'].latActive, lane_change_prob)
       modelv2_send.modelV2.meta.laneChangeState = DH.lane_change_state
