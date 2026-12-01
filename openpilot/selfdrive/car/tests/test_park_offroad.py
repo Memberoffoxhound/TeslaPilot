@@ -26,7 +26,7 @@ def load(name):
 
 
 def packets(frames, every=5):
-  """10 ms can packets, keeping one in `every` (parkd reads a conflated socket at 20 Hz)."""
+  # 10 ms can packets, batched `every` at a time (parkd drains the can socket at 20 Hz)
   out, cur, cur_t = [], [], None
   for t, a, b, d in frames:
     if cur_t is None:
@@ -37,7 +37,7 @@ def packets(frames, every=5):
     cur.append((a, b, d))
   if cur:
     out.append((cur_t / 1e9, cur))
-  return out[::every]
+  return [(out[i + len(out[i:i + every]) - 1][0], [f for _, f in out[i:i + every]]) for i in range(0, len(out), every)]
 
 
 def frame_118(gear, counter=0):
@@ -231,8 +231,8 @@ def test_real_can_returns_onroad(name, return_gear):
   run(ctrl, t, 4.0, po.GEAR_P)
   assert ctrl.parked
   flips = []
-  for ts, frames in packets(load(name)):
-    g, ap = po.sample(frames)
+  for ts, batch in packets(load(name)):
+    g, ap = po.sample_batch(batch)
     if not ctrl.update(ts, g, True, False, ap) and not flips:
       flips.append((ts, g))
   assert flips and flips[0][1] == return_gear
@@ -241,8 +241,8 @@ def test_real_can_returns_onroad(name, return_gear):
 def test_real_can_park_then_hold():
   """route02_start: P for one frame, then R. Never parks in a fresh ignition cycle; armed after R."""
   ctrl = po.ParkOffroad()
-  for ts, frames in packets(load("tesla_tacc_route02_start.csv.gz"), every=1):
-    g, ap = po.sample(frames)
+  for ts, batch in packets(load("tesla_tacc_route02_start.csv.gz"), every=1):
+    g, ap = po.sample_batch(batch)
     ctrl.update(ts, g, True, False, ap)
   assert not ctrl.parked and ctrl.armed
 
@@ -558,11 +558,11 @@ def test_parkd_main_loop_smoke(monkeypatch, tmp_path):
   class Sock:
     pass
 
-  def recv_one_or_none(sock):
+  def drain_sock(sock):
     gear, _ = state()
     if gear is None:
-      return None
-    return SimpleNamespace(can=[SimpleNamespace(address=a, src=b, dat=d) for a, b, d in (frame_118(gear), frame_286(1))])
+      return []
+    return [SimpleNamespace(can=[SimpleNamespace(address=a, src=b, dat=d) for a, b, d in (frame_118(gear), frame_286(1))])]
 
   class SubMaster:
     def __init__(self, services):
@@ -600,8 +600,9 @@ def test_parkd_main_loop_smoke(monkeypatch, tmp_path):
         raise StopLoop
 
   messaging = types.ModuleType("openpilot.cereal.messaging")
-  messaging.sub_sock = lambda *a, **k: Sock()
-  messaging.recv_one_or_none = recv_one_or_none
+  sock_kw = {}
+  messaging.sub_sock = lambda *a, **k: sock_kw.update(k) or Sock()
+  messaging.drain_sock = drain_sock
   messaging.SubMaster = SubMaster
   params_mod = types.ModuleType("openpilot.common.params")
   params_mod.Params = lambda: params
@@ -636,6 +637,7 @@ def test_parkd_main_loop_smoke(monkeypatch, tmp_path):
   assert at(57.9) == (True, 4)
   assert at(61.3) == (False, 4)          # armed again after D: Park held 3 s -> offroad
   assert params.d["ParkOffroadState"] == po.NONE   # main() clears the latch on exit
+  assert not sock_kw.get("conflate")
   assert world.states[0] == po.NONE and po.PARKING in world.states and po.PARKED in world.states
   assert max(r for _, _, r in world.log) == 4
 
@@ -683,3 +685,13 @@ def test_apply_tesla_default(tmp_path):
   assert po.apply_tesla_default(p_other, "toyota") is False
   assert po.enabled(p_other) is False
   assert (OP / "selfdrive/car/card.py").read_text().count("park_offroad.apply_tesla_default(") == 1
+
+
+def test_batch_keeps_sparse_autopark_and_latest_gear():
+  batch = [[frame_118(po.GEAR_P)], [frame_118(po.GEAR_P), frame_286(3)], [frame_118(po.GEAR_D)],
+           [frame_118(po.GEAR_D), frame_286(0)], [frame_118(po.GEAR_D)]]
+  assert po.sample_batch(batch) == (po.GEAR_D, 3)
+  assert po.sample_batch([[frame_118(po.GEAR_R)], [frame_286(0)]]) == (po.GEAR_R, 0)
+  assert po.sample_batch([[], [frame_118(po.GEAR_P)], []]) == (po.GEAR_P, None)
+  assert po.sample_batch([]) == (None, None)
+

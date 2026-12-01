@@ -77,14 +77,24 @@ def sample(frames) -> tuple[int | None, int | None]:
   return gear, autopark
 
 
+def sample_batch(packets) -> tuple[int | None, int | None]:
+  gear = autopark = None
+  for frames in packets:
+    g, a = sample(frames)
+    gear = gear if g is None else g
+    if a is not None and autopark not in AUTOPARK_ACTIVE_STATES:
+      autopark = a
+  return gear, autopark
+
+
 class ParkSource(NamedTuple):
   addrs: frozenset
-  sample: Callable    # (frames) -> (gear, autopark)
+  sample: Callable    # (packets) -> (gear, autopark)
 
 
 # another brand only needs its own decoder here; the rest is brand-free
 PARK_SOURCES: dict[str, ParkSource] = {
-  "tesla": ParkSource(frozenset({ADDR_DI_SYSTEM_STATUS, ADDR_DI_STATE}), sample),
+  "tesla": ParkSource(frozenset({ADDR_DI_SYSTEM_STATUS, ADDR_DI_STATE}), sample_batch),
 }
 
 
@@ -268,7 +278,7 @@ def main() -> None:
     time.sleep(5.0)
     source = PARK_SOURCES.get(brand(params))
 
-  can_sock = messaging.sub_sock("can", conflate=True, timeout=0)
+  can_sock = messaging.sub_sock("can", timeout=0)  # not conflated: 10 Hz DI_state must not be dropped
   sm = messaging.SubMaster(["pandaStates", "selfdriveState", "managerState"])
   ctrl = ParkOffroad()
   published = NONE
@@ -277,10 +287,8 @@ def main() -> None:
   try:
     while True:
       sm.update(0)
-      gear = autopark = None
-      msg = messaging.recv_one_or_none(can_sock)
-      if msg is not None:
-        gear, autopark = source.sample((f.address, f.src, bytes(f.dat)) for f in msg.can if f.address in source.addrs)
+      gear, autopark = source.sample(((f.address, f.src, bytes(f.dat)) for f in m.can if f.address in source.addrs)
+                                     for m in messaging.drain_sock(can_sock))
       now = time.monotonic()
       # last pandaStates within PANDA_TIMEOUT_S (hardwared's own ignition source), not sm.alive:
       # a scheduling hiccup must not read as ignition off
