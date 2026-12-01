@@ -78,7 +78,7 @@ Hold display 3s → `/data/media/0/screenshots`. Web GUI `system/webgui` on **80
 - The model manager is zoompilot's (`sunnypilot/models`, process `models_manager`, offroad only, publishes `modelManagerSP`). With a chestnut fitted or seen (`ChestnutSeen`, latched by hardwared) the big-model list is sunnypilot's `driving_models_chestnut_v28` and the pick's prebuilt SPTGPLN1 file downloads to `Paths.model_root()` (`/data/media/0/models`); an empty slot downloads the Default (Light Speed 2). Without a chestnut the list is Jetlink's index (`jetlink_adapter.big_catalog`) and nothing downloads on the comma. `BigCatalogCache` refetches once when the hardware flips. Clear cache keeps only the pick's files.
 - modeld loads the downloaded pick through zoompilot's `plain_jit.py` loader, then the bundled big model if it was pulled by hand, then the small model. Nothing compiles on the comma.
 - Jetlink's `Status` and `/dev/shm/jetlink/modeld.json` feed the existing chestnut icons. Waiting is dim; active is green.
-- selfdrived reports available/lost/active events (`log.capnp` @107–109; Tesla step-aside is @106). A swap briefly blocks entry with `bigModelLoading`; link events do not disengage.
+- selfdrived reports available/lost/active events (`log.capnp` @107 to 109; Tesla step-aside is @106). A swap briefly blocks entry with `bigModelLoading`; link events do not disengage.
 - hardwared reports an unavailable accelerator and coordinates shutdown. The launch hook stops USB-C charging while the link is enabled; turning ADB on turns Jetlink off.
 - modeld retains the stock USB-host exclusion when detecting a chestnut cable and publishes `lat_delay` for the joining model.
 
