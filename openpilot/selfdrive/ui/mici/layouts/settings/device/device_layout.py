@@ -100,6 +100,9 @@ class ResetCalibrationButton(EngagedConfirmationButton):
     self._sub_label.set_line_height(0.92)
     self.refresh()
 
+  def invalidate(self):
+    self._calib.invalidate()
+
   def refresh(self):
     value = self._calib()
     if value != self.value:
@@ -184,6 +187,7 @@ class DeviceLayoutMici(NavScroller):
       params.remove("LiveParametersV2")
       params.remove("LiveDelay")
       params.put_bool("OnroadCycleRequested", True, block=True)
+      self._reset_calib_btn.invalidate()
       self._reset_calib_btn.refresh()
 
     self._reset_calib_btn = ResetCalibrationButton(gui_app.texture("icons_mici/settings/device/lkas.png", 122, 64),

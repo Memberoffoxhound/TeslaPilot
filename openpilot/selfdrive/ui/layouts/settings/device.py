@@ -50,7 +50,8 @@ class DeviceLayout(Widget):
     self._reset_calib_btn = button_item(lambda: tr("Reset Calibration"), lambda: tr("RESET"), lambda: tr(DESCRIPTIONS['reset_calibration']),
                                         callback=self._reset_calibration_prompt)
     self._reset_calib_btn.set_description_opened_callback(self._update_calib_description)
-    self._reset_calib_btn.action_item.set_value(CalibValue(self._params))
+    self._calib = CalibValue(self._params)
+    self._reset_calib_btn.action_item.set_value(self._calib)
 
     self._power_off_btn = dual_button_item(lambda: tr("Reboot"), lambda: tr("Power Off"),
                                            left_callback=self._reboot_prompt, right_callback=self._power_off_prompt)
@@ -107,6 +108,7 @@ class DeviceLayout(Widget):
       self._params.remove("LiveParametersV2")
       self._params.remove("LiveDelay")
       self._params.put_bool("OnroadCycleRequested", True, block=True)
+      self._calib.invalidate()
       self._update_calib_description()
 
     dialog = ConfirmDialog(tr("Are you sure you want to reset calibration?"), tr("Reset"), callback=reset_calibration)

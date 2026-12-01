@@ -164,3 +164,6 @@ class CalibValue:
     if now - self._t >= CALIB_REFRESH_S:
       self._t, self._value = now, calib_button_value(self._params, self._compact)
     return self._value
+
+  def invalidate(self) -> None:
+    self._t = -math.inf
