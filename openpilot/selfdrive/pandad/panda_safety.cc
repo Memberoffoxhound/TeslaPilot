@@ -66,9 +66,10 @@ void PandaSafety::setSafetyMode(const std::string &params_string) {
   uint16_t safety_param = safety_configs[0].getSafetyParam();
 
   // MADS car flags, only with MADS on so MADS off stays stock
+  constexpr uint16_t MADS_ALT_EXP = 1024U;  // opendbc ALT_EXP_ENABLE_MADS
   uint16_t safety_param_sp = 0U;
   std::string params_sp = params_.get("CarParamsSP");
-  if ((alternative_experience & 1024U) != 0U /* ALT_EXP_ENABLE_MADS */ && !params_sp.empty()) {
+  if ((alternative_experience & MADS_ALT_EXP) != 0U && !params_sp.empty()) {
     AlignedBuffer aligned_buf_sp;
     capnp::FlatArrayMessageReader cmsg_sp(aligned_buf_sp.align(params_sp.data(), params_sp.size()));
     safety_param_sp = cmsg_sp.getRoot<cereal::CarParamsSP>().getSafetyParam();
