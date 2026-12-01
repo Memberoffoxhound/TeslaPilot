@@ -7,7 +7,7 @@ from openpilot.selfdrive.ui.mici.widgets.dialog import SettingDescriptionDialog,
 from openpilot.system.ui.widgets.scroller import NavScroller
 from openpilot.system.ui.lib.application import gui_app, MousePos
 from openpilot.selfdrive.ui.layouts.settings.common import (
-  lane_color_label, next_lane_color,
+  ALC_CARDS, PARK_OFFROAD_CARDS, lane_color_label, next_lane_color,
   onroad_ui_label, next_onroad_ui, restart_needed_callback,
   compass_size_label, next_compass_size,
 )
@@ -25,27 +25,13 @@ PERSONALITY_TO_INT = log.LongitudinalPersonality.schema.enumerants
 class AutoLaneChangeConfirmPage(NavScroller):
   def __init__(self, on_confirm: Callable[[], None]):
     super().__init__()
-    wire_confirm(self, "enabling\nauto lane change", [
-      "Auto Lane Change uses Tesla's stock blind spot monitoring",
-      "to check for a vehicle in the adjacent lane prior to merging.",
-      "You are still responsible for ensuring the lane of travel is clear",
-      "and agree to intervene as necessary.",
-    ], on_confirm)
+    wire_confirm(self, "enabling\nauto lane change", ALC_CARDS, on_confirm)
 
 
 class ParkOffroadConfirmPage(NavScroller):
   def __init__(self, on_confirm: Callable[[], None]):
     super().__init__()
-    wire_confirm(self, "enabling\ngo offroad in park", [
-      "Tesla: TeslaPilot goes offroad after Park is held 3 s.",
-      "Only D or R brings it back onroad, as a new route. The car staying on does not.",
-      "Ignition starts TeslaPilot as before. Turning the car off and on resets it.",
-      "Every Park splits the route. After D/R, TeslaPilot needs several seconds to be ready.",
-      "Parked offroad with the car on, uploads and updates run as offroad.",
-      "The shutdown timer starts only once the car powers off.",
-      "Summon and Autopark keep it offroad, relay open. FSD from Park goes through step aside.",
-      "Also turns on the drive summary card.",
-    ], on_confirm)
+    wire_confirm(self, "enabling\ngo offroad in park", PARK_OFFROAD_CARDS, on_confirm)
 
 
 class MadsConfirmPage(NavScroller):
@@ -53,14 +39,6 @@ class MadsConfirmPage(NavScroller):
     super().__init__()
     wire_confirm(self, "enabling\nMADS", mads.welcome_cards(brand), on_confirm)
 
-
-ATI_DESCRIPTION = (
-  "Allows the model to anticipate a signaled intersection turn.\n" +
-  "Below 20 mph: turn signal starts the turn.\n" +
-  "20 to 31 mph: turns if slowing and the model forecasts a turn.\n" +
-  "Below 31 mph with Nav2Pilot: matching nav turn and signal.\n" +
-  "Blocked by blind spot or a stop until stopped. Lane changes stay 45 mph and up."
-)
 
 ATI_CONFIRM_CARDS = [
   "Allows the model to anticipate a signaled intersection turn.",
@@ -70,6 +48,7 @@ ATI_CONFIRM_CARDS = [
   "With Nav2Pilot below 31 mph, a nav turn and matching signal turn.",
   "Blocked by a blind spot or planned stop until stopped. Lane changes stay 45+ mph.",
 ]
+ATI_DESCRIPTION = "\n".join(ATI_CONFIRM_CARDS[:1] + ATI_CONFIRM_CARDS[2:])
 
 
 class AutomaticTurnInitiationConfirmPage(NavScroller):
@@ -263,31 +242,29 @@ class DrivingLayoutMici(NavScroller):
     screen_button = mads.SCREEN_BUTTONS.index(self._mads_screen.value)
     self._mads_visible = mads.visible_options(brand, ui_state.cp_sp_flags, screen_button, car_flags, fingerprint)
 
-  def _on_ati(self, state: bool):
+  @staticmethod
+  def _confirm_on(btn: BigToggle, state: bool, page: Callable, apply: Callable[[bool], None]) -> None:
+    # on waits for the confirm page, off applies at once
+    def set_to(on: bool):
+      apply(on)
+      btn.set_checked(on)
+
     if state:
-      self._ati_btn.set_checked(False)
-
-      def on_confirm():
-        put_bool(ui_state.params, ATI_PARAM, True, block=True)
-        self._ati_btn.set_checked(True)
-
-      gui_app.push_widget(AutomaticTurnInitiationConfirmPage(on_confirm))
+      btn.set_checked(False)
+      gui_app.push_widget(page(lambda: set_to(True)))
     else:
-      put_bool(ui_state.params, ATI_PARAM, False, block=True)
+      set_to(False)
+
+  def _on_ati(self, state: bool):
+    self._confirm_on(self._ati_btn, state, AutomaticTurnInitiationConfirmPage,
+                     lambda on: put_bool(ui_state.params, ATI_PARAM, on, block=True))
 
   def _on_mads(self, state: bool):
-    if state:
-      self._mads_btn.set_checked(False)
-
-      def on_confirm():
-        ui_state.params.put_bool("Mads", True, block=True)
-        self._mads_btn.set_checked(True)
-        self._update_toggles()
-
-      gui_app.push_widget(MadsConfirmPage(on_confirm, self._brand()))
-    else:
-      ui_state.params.put_bool("Mads", False, block=True)
+    def apply(on: bool):
+      ui_state.params.put_bool("Mads", on, block=True)
       self._update_toggles()
+
+    self._confirm_on(self._mads_btn, state, lambda cb: MadsConfirmPage(cb, self._brand()), apply)
 
   def _update_toggles(self):
     ui_state.update_params()
@@ -316,24 +293,11 @@ class DrivingLayoutMici(NavScroller):
 
   def _on_park_offroad(self, state: bool):
     def apply(on: bool):
-      park_offroad.put_bool(ui_state.params, park_offroad.PARAM_ENABLED, on, block=True)
+      put_bool(ui_state.params, park_offroad.PARAM_ENABLED, on, block=True)
       tripstats.set_enabled(ui_state.params, on)  # the summary rides on the same toggle
-      self._park_offroad_btn.set_checked(on)
 
-    if state:
-      self._park_offroad_btn.set_checked(False)
-      gui_app.push_widget(ParkOffroadConfirmPage(lambda: apply(True)))
-    else:
-      apply(False)
+    self._confirm_on(self._park_offroad_btn, state, ParkOffroadConfirmPage, apply)
 
   def _on_alc(self, state: bool):
-    if state:
-      self._alc_btn.set_checked(False)
-
-      def on_confirm():
-        ui_state.params.put_bool("AutoLaneChangeEnabled", True, block=True)
-        self._alc_btn.set_checked(True)
-
-      gui_app.push_widget(AutoLaneChangeConfirmPage(on_confirm))
-    else:
-      ui_state.params.put_bool("AutoLaneChangeEnabled", False, block=True)
+    self._confirm_on(self._alc_btn, state, AutoLaneChangeConfirmPage,
+                     lambda on: ui_state.params.put_bool("AutoLaneChangeEnabled", on, block=True))

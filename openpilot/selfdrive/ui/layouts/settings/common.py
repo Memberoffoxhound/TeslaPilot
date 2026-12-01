@@ -12,6 +12,23 @@ def restart_needed_callback(_=None):
   ui_state.params.put_bool("OnroadCycleRequested", True)
 
 
+ALC_CARDS = [
+  "Auto Lane Change uses Tesla's stock blind spot monitoring",
+  "to check for a vehicle in the adjacent lane prior to merging.",
+  "You are still responsible for ensuring the lane of travel is clear",
+  "and agree to intervene as necessary.",
+]
+PARK_OFFROAD_CARDS = [
+  "Tesla: TeslaPilot goes offroad after Park is held 3 s.",
+  "Only D or R brings it back onroad, as a new route. The car staying on does not.",
+  "Ignition starts TeslaPilot as before. Turning the car off and on resets it.",
+  "Every Park splits the route. After D/R, TeslaPilot needs several seconds to be ready.",
+  "Parked offroad with the car on, uploads and updates run as offroad.",
+  "The shutdown timer starts only once the car powers off.",
+  "Summon and Autopark keep it offroad, relay open. FSD from Park goes through step aside.",
+  "Also turns on the drive summary card.",
+]
+
 # 0/1 cycle params: LaneColor (1 tesla), CustomOnroadUi (1 custom), CompassSize (1 large)
 LANE_COLOR_LABELS = ("openpilot", "tesla")
 ONROAD_UI_LABELS = ("stock UI", "custom UI")

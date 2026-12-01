@@ -1,5 +1,7 @@
 from openpilot.cereal import log
 from openpilot.common.params import Params, UnknownKeyName
+from openpilot.common.params_compat import put_bool
+from openpilot.selfdrive.ui.layouts.settings.common import ALC_CARDS, PARK_OFFROAD_CARDS
 from openpilot.system.ui.widgets import Widget
 from openpilot.system.ui.widgets.list_view import ListItem, multiple_button_item, toggle_item
 from openpilot.system.ui.widgets.scroller_tici import Scroller
@@ -26,11 +28,7 @@ DESCRIPTIONS = {
     "Relaxed lets the driving model decide your speed, regardless of max speed. Relaxed is recommended. " +
     "On supported cars, you can cycle through these personalities with your steering wheel distance button."
   ),
-  "AutoLaneChangeEnabled": tr_noop(
-    "Auto Lane Change uses Tesla's built-in blind spot monitoring to check for a vehicle in the adjacent lane prior to merging. " +
-    "You are still responsible for ensuring the lane of travel is clear and agree to intervene as necessary. " +
-    "When off, a steering-wheel nudge is required (stock openpilot). Based on rav4kumar's implementation of Automatic Lane Change (sunnypilot)."
-  ),
+  "AutoLaneChangeEnabled": " ".join(ALC_CARDS + ["When off, a steering-wheel nudge is required (stock openpilot)."]),
   "SetSpeedAssist": tr_noop(
     "Accelerate up to the set speed, or the personality's following distance behind a lead, when the driving model " +
     "would drive slower. The model still decides when to slow down. Requires openpilot longitudinal control. " +
@@ -46,14 +44,7 @@ DESCRIPTIONS = {
     "the harness relay stays open and nothing is sent, so Tesla drives untouched. An alert shows for 5 seconds, " +
     "then the screen turns off until Tesla is back on TACC (touch to wake)."
   ),
-  "ParkOffroad": tr_noop(
-    "Tesla: go offroad when the car is in Park for 3 seconds. Only Drive or Reverse brings it back onroad, " +
-    "as a new route; the car staying on does not. Ignition starts openpilot as before, and turning the car " +
-    "off and on resets it. Every Park splits the route, and openpilot needs " +
-    "several seconds to be ready again after D/R. Parked offroad with the car on, uploads and updates run as " +
-    "they do offroad, and the shutdown timer starts only once the car powers off. Summon and Autopark keep it " +
-    "offroad (relay open); FSD from Park goes through Step Aside as today. Also turns on the drive summary card."
-  ),
+  "ParkOffroad": " ".join(PARK_OFFROAD_CARDS),
   'RecordFront': tr_noop("Upload data from the cabin camera and help improve the driver monitoring algorithm."),
   "IsMetric": tr_noop("Display speed in km/h instead of mph."),
   "RecordAudio": tr_noop("Record and store microphone audio while driving. The audio will be included in the dashcam video in comma connect."),
@@ -249,39 +240,31 @@ class TogglesLayout(Widget):
     if self._toggle_defs[param][3]:
       self._params.put_bool("OnroadCycleRequested", True, block=True)
 
-  def _handle_alc_toggle(self, state: bool):
-    if state:
-      def confirm_callback(result: DialogResult):
-        if result == DialogResult.CONFIRM:
-          self._params.put_bool("AutoLaneChangeEnabled", True, block=True)
-        else:
-          self._toggles["AutoLaneChangeEnabled"].action_item.set_state(False)
+  def _confirm_on(self, param: str, title: str, state: bool, apply) -> None:
+    # on waits for the confirm dialog, off applies at once
+    if not state:
+      apply(False)
+      return
 
-      content = (f"<h1>{tr('Auto Lane Change')}</h1><br>" +
-                 f"<p>{tr(DESCRIPTIONS['AutoLaneChangeEnabled'])}</p>")
-      dlg = ConfirmDialog(content, tr("Enable"), rich=True, callback=confirm_callback)
-      gui_app.push_widget(dlg)
-    else:
-      self._params.put_bool("AutoLaneChangeEnabled", False, block=True)
+    def confirm_callback(result: DialogResult):
+      if result == DialogResult.CONFIRM:
+        apply(True)
+      else:
+        self._toggles[param].action_item.set_state(False)
+
+    content = f"<h1>{tr(title)}</h1><br><p>{tr(DESCRIPTIONS[param])}</p>"
+    gui_app.push_widget(ConfirmDialog(content, tr("Enable"), rich=True, callback=confirm_callback))
+
+  def _handle_alc_toggle(self, state: bool):
+    self._confirm_on("AutoLaneChangeEnabled", "Auto Lane Change", state,
+                     lambda on: self._params.put_bool("AutoLaneChangeEnabled", on, block=True))
 
   def _handle_park_offroad_toggle(self, state: bool):
     def apply(on: bool):
-      park_offroad.put_bool(self._params, park_offroad.PARAM_ENABLED, on, block=True)
+      put_bool(self._params, park_offroad.PARAM_ENABLED, on, block=True)
       tripstats.set_enabled(self._params, on)  # the summary rides on the same toggle
 
-    if state:
-      def confirm_callback(result: DialogResult):
-        if result == DialogResult.CONFIRM:
-          apply(True)
-        else:
-          self._toggles["ParkOffroad"].action_item.set_state(False)
-
-      content = (f"<h1>{tr('Go Offroad in Park')}</h1><br>" +
-                 f"<p>{tr(DESCRIPTIONS['ParkOffroad'])}</p>")
-      dlg = ConfirmDialog(content, tr("Enable"), rich=True, callback=confirm_callback)
-      gui_app.push_widget(dlg)
-    else:
-      apply(False)
+    self._confirm_on(park_offroad.PARAM_ENABLED, "Go Offroad in Park", state, apply)
 
   def _set_longitudinal_personality(self, button_index: int):
     self._params.put("LongitudinalPersonality", button_index, block=True)
