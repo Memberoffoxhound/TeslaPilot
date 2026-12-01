@@ -345,7 +345,7 @@ def test_web_gui_reads_the_same_numbers(monkeypatch, tmp_path):
 def test_module_is_brand_free_and_light():
   """No car brand, fork, raylib or hard-coded zone in the module; openpilot imports only from common and
   itself, plus cereal (lazily) to read the GPS fix in tz.py."""
-  allowed = ("openpilot.common.params_compat", "openpilot.common.time_helpers", "openpilot.common.swaglog",
+  allowed = ("openpilot.common.constants", "openpilot.common.params_compat", "openpilot.common.time_helpers", "openpilot.common.swaglog",
              "openpilot.selfdrive.ui.tripstats", "openpilot.selfdrive.ui.layouts.settings.common")  # theme: optional, in a try
   for f in sorted(PKG.glob("*.py")):
     tree = ast.parse(f.read_text())

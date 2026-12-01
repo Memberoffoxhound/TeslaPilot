@@ -3,6 +3,7 @@ from __future__ import annotations
 
 import itertools
 
+from openpilot.common.constants import CV
 from openpilot.selfdrive.ui.tripstats.recorder import CODES, MANUAL
 from openpilot.selfdrive.ui.tripstats.store import engaged_pct
 
@@ -18,7 +19,7 @@ def eligible(drive: dict | None) -> bool:
 
 
 def fmt_dist(meters: float, metric: bool) -> tuple[str, str]:
-  d = meters / 1000.0 if metric else meters / 1609.344
+  d = meters / 1000.0 if metric else meters * CV.METER_TO_MILE
   return (f"{d:.1f}" if d < 9.95 else f"{int(round(d))}"), ("km" if metric else "mi")
 
 

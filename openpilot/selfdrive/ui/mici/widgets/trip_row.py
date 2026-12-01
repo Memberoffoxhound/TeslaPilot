@@ -3,6 +3,7 @@ from __future__ import annotations
 
 import raylib_nb as rl
 
+from openpilot.common.constants import CV
 from openpilot.system.ui.lib.text_measure import measure_text_cached
 from openpilot.selfdrive.ui.tripstats.store import engaged_pct
 
@@ -15,7 +16,7 @@ BLOCK_VALUE = 34          # white Inter Bold value (home + card)
 
 
 def fmt_trip(meters: float, eng_m: float, metric: bool) -> str:
-  dist, unit = (meters / 1000.0, "km") if metric else (meters / 1609.344, "mi")
+  dist, unit = (meters / 1000.0, "km") if metric else (meters * CV.METER_TO_MILE, "mi")
   return f"{int(round(dist))}{unit} {engaged_pct(eng_m, meters)}%"
 
 

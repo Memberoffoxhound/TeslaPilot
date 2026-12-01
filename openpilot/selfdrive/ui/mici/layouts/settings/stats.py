@@ -7,6 +7,7 @@ from datetime import date
 
 import raylib_nb as rl
 
+from openpilot.common.constants import CV
 from openpilot.selfdrive.ui import tripstats
 from openpilot.selfdrive.ui.tripstats.store import STREAK_E
 from openpilot.selfdrive.ui.layouts.settings.common import theme_color
@@ -28,32 +29,25 @@ MONTHS = ("jan", "feb", "mar", "apr", "may", "jun",
 
 
 def _unit_m() -> float:
-  return 1000.0 if ui_state.is_metric else 1609.344
+  return 1000.0 if ui_state.is_metric else 1.0 / CV.METER_TO_MILE
+
+
+def _unit() -> str:
+  return "km" if ui_state.is_metric else "mi"
+
+
+def _num(v: float, tenths: bool) -> str:
+  return f"{v:.1f}" if tenths else f"{v:,.0f}"
 
 
 def _fmt_dist(meters: float, tenths: bool = False) -> str:
-  v, u = meters / _unit_m(), ("km" if ui_state.is_metric else "mi")
-  if tenths and v < 100:
-    txt = f"{v:.1f}"
-  elif v >= 1000:
-    txt = f"{v:,.0f}"
-  else:
-    txt = f"{v:.0f}"
-  return f"{txt} {u}"
+  v = meters / _unit_m()
+  return f"{_num(v, tenths and v < 100)} {_unit()}"
 
 
 def _fmt_pair(eng: float, tot: float) -> str:
-  u = "km" if ui_state.is_metric else "mi"
-
-  def _n(m: float) -> str:
-    v = m / _unit_m()
-    if v >= 1000:
-      return f"{v:,.0f}"
-    if 0 < v < 10:
-      return f"{v:.1f}"
-    return f"{v:.0f}"
-
-  return f"{_n(eng)} / {_n(tot)} {u}"
+  e, t = eng / _unit_m(), tot / _unit_m()
+  return f"{_num(e, 0 < e < 10)} / {_num(t, 0 < t < 10)} {_unit()}"
 
 
 def _draw_check(cx: float, cy: float, r: float, on: bool) -> None:
