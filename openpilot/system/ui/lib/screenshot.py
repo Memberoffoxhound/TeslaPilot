@@ -13,6 +13,7 @@ SHOT_DIR = "/data/media/0/screenshots"
 SHOT_PLAY = "/data/screenshot_play"
 SHOT_REQ = "/data/screenshot_request"
 HOLD_S = 3.0
+FLAG_POLL_S = 0.2  # flag files are polled, not checked every frame
 MOVE_PX = 28
 
 
@@ -23,6 +24,7 @@ class ScreenShotter:
     self._fired = False
     self.pending = False
     self.flash = 0.0
+    self._req_t = 0.0
 
   def _arm(self) -> None:
     self._fired = True
@@ -35,13 +37,15 @@ class ScreenShotter:
       pass
 
   def held(self, events) -> None:
-    try:
-      if os.path.isfile(SHOT_REQ):
+    now = time.monotonic()
+    if now - self._req_t >= FLAG_POLL_S:
+      self._req_t = now
+      try:
         os.remove(SHOT_REQ)
         self._arm()
         return
-    except OSError:
-      pass
+      except OSError:
+        pass
     for e in events:
       if e.left_pressed:
         self._t = time.monotonic()

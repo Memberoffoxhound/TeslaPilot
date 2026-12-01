@@ -19,6 +19,7 @@ SAMPLE_RATE = 48000
 SAMPLE_BUFFER = 4096 # (approx 100ms)
 MAX_VOLUME = 1.0
 SHOT_PLAY = "/data/screenshot_play"  # set by system/ui/lib/screenshot.py
+FLAG_POLL_S = 0.2
 MIN_VOLUME = 0.1
 ALERT_RAMP_TIME = 4 # seconds to ramp critical alerts to max volume
 ALERT_MAX_TIME = 8 # seconds before critical alerts switch to the max sound
@@ -93,6 +94,10 @@ class Soundd:
     self.spl_filter_weighted = FirstOrderFilter(0, 2.5, FILTER_DT, initialized=False)
 
   def _drain_flags(self) -> None:
+    now = time.monotonic()
+    if now - self._flag_t < FLAG_POLL_S:
+      return
+    self._flag_t = now
     try:
       os.unlink(SHOT_PLAY)
       self.shutter_idx = 0
@@ -121,6 +126,7 @@ class Soundd:
     fade = np.clip(np.minimum(t / 0.006, (len(x) / SAMPLE_RATE - t) / 0.02), 0.0, 1.0)
     self.shutter = (x * min(1.0, 0.85 / np.abs(x).max()) * fade).astype(np.float32)
     self.shutter_idx = len(self.shutter)
+    self._flag_t = 0.0
 
   def get_sound_data(self, frames): # get "frames" worth of data from the current alert sound, looping when required
 
