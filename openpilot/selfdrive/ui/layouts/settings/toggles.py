@@ -28,7 +28,7 @@ DESCRIPTIONS = {
     "Relaxed lets the driving model decide your speed, regardless of max speed. Relaxed is recommended. " +
     "On supported cars, you can cycle through these personalities with your steering wheel distance button."
   ),
-  "AutoLaneChangeEnabled": " ".join(ALC_CARDS + ["When off, a steering-wheel nudge is required (stock openpilot)."]),
+  "AutoLaneChangeEnabled": tr_noop(" ".join(ALC_CARDS + ["When off, a steering-wheel nudge is required (stock openpilot)."])),
   "SetSpeedAssist": tr_noop(
     "Accelerate up to the set speed, or the personality's following distance behind a lead, when the driving model " +
     "would drive slower. The model still decides when to slow down. Requires openpilot longitudinal control. " +
@@ -44,7 +44,7 @@ DESCRIPTIONS = {
     "the harness relay stays open and nothing is sent, so Tesla drives untouched. An alert shows for 5 seconds, " +
     "then the screen turns off until Tesla is back on TACC (touch to wake)."
   ),
-  "ParkOffroad": " ".join(PARK_OFFROAD_CARDS),
+  "ParkOffroad": tr_noop(" ".join(PARK_OFFROAD_CARDS)),
   'RecordFront': tr_noop("Upload data from the cabin camera and help improve the driver monitoring algorithm."),
   "IsMetric": tr_noop("Display speed in km/h instead of mph."),
   "RecordAudio": tr_noop("Record and store microphone audio while driving. The audio will be included in the dashcam video in comma connect."),

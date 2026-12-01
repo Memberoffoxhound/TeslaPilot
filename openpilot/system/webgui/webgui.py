@@ -69,6 +69,7 @@ class App:
 class Handler(BaseHTTPRequestHandler):
   server_version = "TeslaPilotGUI"
   protocol_version = "HTTP/1.1"
+  timeout = 10  # a stalled client can't hold a thread forever
   app: App
 
   def log_message(self, fmt, *args):
@@ -122,7 +123,11 @@ class Handler(BaseHTTPRequestHandler):
     if not 0 <= n <= MAX_BODY:
       self.close_connection = True  # unread body would desync keep-alive
       return self._json(413 if n > MAX_BODY else 400, {"error": "bad body"}, {"Connection": "close"})
-    self.rfile.read(n)
+    try:
+      self.rfile.read(n)
+    except TimeoutError:
+      self.close_connection = True
+      return
     if not (self.headers.get("Content-Type") or "").startswith("application/json"):
       return self._json(415, {"error": "json only"})  # not auth: forces a CORS preflight, so other sites can't POST here
     if path == "/api/shots":

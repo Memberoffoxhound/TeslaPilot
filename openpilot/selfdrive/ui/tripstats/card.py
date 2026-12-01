@@ -64,7 +64,7 @@ def timeline_runs(codes: str) -> list[tuple[int, int, int]]:
 
 
 def accent_rgb() -> tuple[int, int, int]:
-  # The fork's theme color (read live, so a theme change shows on the next frame).
+  # The fork's theme color, cached in ui_state, so a theme change shows within 200 ms.
   # The stock openpilot theme, or no theme manager, uses comma green to match the timeline.
   try:
     from openpilot.selfdrive.ui.layouts.settings.common import theme_rgb, THEME_OPENPILOT_RGB

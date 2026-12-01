@@ -1,5 +1,5 @@
 # Tesla step aside: Tesla Autosteer, FSD and Summon drive untouched. Signals and the why: HIGHLAND.md.
-# No openpilot or opendbc imports at the top level, so it unit-tests without a build.
+# The only top-level openpilot import is the stdlib-only params_compat, so it unit-tests without a build.
 from __future__ import annotations
 
 from dataclasses import dataclass

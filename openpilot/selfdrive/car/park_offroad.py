@@ -14,7 +14,7 @@
 #   0x118 DI_systemStatus 100 Hz: DI_gear = (dat[2] >> 5) & 7  (1 P, 2 R, 3 N, 4 D, 0 invalid, 7 SNA)
 #   0x286 DI_state 10 Hz: DI_autoparkState = (dat[3] >> 1) & 0xF
 # The panda forwards bus 0 in every safety mode, including NO_OUTPUT.
-# No openpilot imports at the top level, so it unit-tests without a build.
+# Top-level imports are stdlib-only fork modules (params_compat, tesla_step_aside), so it unit-tests without a build.
 from __future__ import annotations
 
 import functools

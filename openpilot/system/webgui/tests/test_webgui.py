@@ -1,6 +1,7 @@
 import http.client
 import json
 import os
+import socket
 import threading
 import urllib.error
 import urllib.request
@@ -143,3 +144,12 @@ def test_post_body_drained_on_keep_alive(env):
   r = c.getresponse()
   assert r.status == 200 and json.loads(r.read()) == {"items": []}
   c.close()
+
+
+def test_stalled_post_body_times_out(env, monkeypatch):
+  monkeypatch.setattr(W.Handler, "timeout", 0.5)
+  _, u = env
+  host, port = u.removeprefix("http://").split(":")
+  with socket.create_connection((host, int(port)), timeout=5) as s:
+    s.sendall(b"POST /api/shots HTTP/1.1\r\nHost: x\r\nContent-Type: application/json\r\nContent-Length: 100\r\n\r\n")
+    assert s.recv(1024) == b""  # closed, not held open

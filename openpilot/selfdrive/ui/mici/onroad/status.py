@@ -21,7 +21,7 @@ def lerp_color(a: rl.Color, b: rl.Color, t: float) -> rl.Color:
 
 
 class StatusFade:
-  # ui_state.<attr> as weights, faded with rc and stepped once per frame
+  """ui_state.<attr> as weights, faded with rc and stepped once per frame"""
   def __init__(self, rc: float = 0.1, attr: str = "status"):
     self._attr = attr
     self._weights = FirstOrderFilter(np.zeros(len(STATUSES)), rc, 1 / gui_app.target_fps, initialized=False)
