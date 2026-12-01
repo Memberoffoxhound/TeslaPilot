@@ -81,12 +81,19 @@ def _nav_instruction(sm):
     return None
 
 
+def _live(sm):
+  return _service_ok(sm, "carState") and _service_ok(sm, "carControl")
+
+
+def _steer_ok(cs):
+  return not getattr(cs, "steerFaultTemporary", False) and not getattr(cs, "steerFaultPermanent", False)
+
+
 def _car_ok(sm):
-  if not (_service_ok(sm, "carState") and _service_ok(sm, "carControl")):
+  if not _live(sm):
     return False
   try:
-    cs = sm["carState"]
-    return not getattr(cs, "steerFaultTemporary", False) and not getattr(cs, "steerFaultPermanent", False)
+    return _steer_ok(sm["carState"])
   except (KeyError, AttributeError, TypeError):
     return False
 
@@ -154,11 +161,12 @@ class TurnIntent:
       self.signal_stop_hold = self.signal_stop_completed = False
       self.signal_model.reset()
       return current_desire
-    if _service_ok(sm, "carState") and _service_ok(sm, "carControl"):
+    live = _live(sm)
+    if live:
       self._update_stop_hold(cs, cc, model_stop, sm)
     if current_desire != log.Desire.none:
       return current_desire
-    if not _car_ok(sm) or not cc.latActive or not math.isfinite(cs.vEgo):
+    if not live or not _steer_ok(cs) or not cc.latActive or not math.isfinite(cs.vEgo):
       return current_desire
     if self.signal_stop_hold or cs.standstill or cs.vEgo <= 0.1 or cs.leftBlinker == cs.rightBlinker:
       return current_desire
