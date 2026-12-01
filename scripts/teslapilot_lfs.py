@@ -47,8 +47,24 @@ def pointers(repo: Path) -> list[str]:
   checks = subprocess.run(['git', 'cat-file', '--batch-check=%(objectname) %(objectsize)'], cwd=repo, check=True,
                           input='\n'.join(sha for sha, _ in entries).encode(), capture_output=True).stdout.decode().splitlines()
   small = [(sha, path) for (sha, path), line in zip(entries, checks, strict=True) if int(line.split()[1]) < 1024]
-  return [path for sha, path in small
-          if subprocess.run(['git', 'cat-file', 'blob', sha], cwd=repo, capture_output=True, check=True).stdout.startswith(POINTER)]
+  return [path for (_, path), blob in zip(small, read_blobs(repo, [sha for sha, _ in small]), strict=True) if blob.startswith(POINTER)]
+
+
+def read_blobs(repo: Path, shas: list[str]) -> list[bytes]:
+  if not shas:
+    return []
+  out = subprocess.run(['git', 'cat-file', '--batch'], cwd=repo, check=True,
+                       input=('\n'.join(shas) + '\n').encode(), capture_output=True).stdout
+  blobs, pos = [], 0
+  for _ in shas:
+    nl = out.index(b'\n', pos)
+    head = out[pos:nl].split()
+    if len(head) != 3:
+      raise RuntimeError(f'git cat-file: {out[pos:nl].decode(errors="replace")}')
+    size = int(head[2])
+    blobs.append(out[nl + 1:nl + 1 + size])
+    pos = nl + 2 + size
+  return blobs
 
 
 def fetchexcluded(repo: Path = ROOT) -> set[str]:
@@ -66,8 +82,8 @@ def lfs_tracked(repo: Path, path: str) -> bool:
   return out.strip().endswith(': lfs')
 
 
-def problems(repo: Path = ROOT) -> list[str]:
-  found, excluded = pointers(repo), fetchexcluded(repo)
+def problems(repo: Path = ROOT, found: list[str] | None = None) -> list[str]:
+  found, excluded = pointers(repo) if found is None else found, fetchexcluded(repo)
   errs = [f'{p}: Git LFS pointer in an installable branch' for p in found if p not in FETCHED]
   errs += [f'{p}: pointer must be filter=lfs and not fetchexcluded (updated would leave it a pointer)'
            for p in sorted(FETCHED & set(found)) if p in excluded or not lfs_tracked(repo, p)]
@@ -99,10 +115,11 @@ def main() -> int:
   args = ap.parse_args()
   if args.fix:
     return fix()
-  errs = problems()
+  found = pointers(ROOT)
+  errs = problems(ROOT, found)
   for e in errs:
     print(e)
-  print('LFS check:', 'FAIL' if errs else 'OK', f'({len(pointers(ROOT))} pointer(s) tracked, allowed: {sorted(FETCHED)})')
+  print('LFS check:', 'FAIL' if errs else 'OK', f'({len(found)} pointer(s) tracked, allowed: {sorted(FETCHED)})')
   return 1 if errs else 0
 
 
