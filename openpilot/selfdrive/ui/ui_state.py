@@ -182,14 +182,9 @@ class UIState:
   def is_offroad(self) -> bool:
     return not self.started
 
-  # TeslaPilot code reads and resets the start frame directly
   @property
   def started_frame(self) -> int:
     return self._started_frame
-
-  @started_frame.setter
-  def started_frame(self, frame: int) -> None:
-    self._started_frame = frame
 
   def received_since_started(self, service: str) -> bool:
     return self.sm.recv_frame[service] > self._started_frame

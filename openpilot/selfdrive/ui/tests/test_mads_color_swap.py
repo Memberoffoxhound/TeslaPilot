@@ -46,7 +46,7 @@ PROBE = textwrap.dedent('''
                    carOutput=SimpleNamespace(actuatorsOutput=SimpleNamespace(torque=0.0)),
                    extrinsicsCalibration=SimpleNamespace(height=[1.22]), modelV2=None)
   ui_state.started = ui_state._started_prev = True
-  ui_state.started_frame = 0
+  ui_state._started_frame = 0
 
   from openpilot.selfdrive.ui.mici.onroad import model_renderer as mrm
   mrm.custom_onroad_ui = lambda: False

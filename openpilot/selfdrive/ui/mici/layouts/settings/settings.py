@@ -30,9 +30,9 @@ class SettingsLayout(NavScroller):
     theme_btn = SettingsBigButton("theme", "", gui_app.texture("icons_mici/settings/theme.png", 64, 58))
     theme_btn.set_click_callback(lambda: gui_app.push_widget(theme_panel))
 
-    self._stats_layout = StatsLayoutMici()
+    self.stats_layout = StatsLayoutMici()
     stats_btn = SettingsBigButton("statistics", "", gui_app.texture("icons_mici/wheel.png", 64, 64))
-    stats_btn.set_click_callback(lambda: gui_app.push_widget(self._stats_layout))
+    stats_btn.set_click_callback(lambda: gui_app.push_widget(self.stats_layout))
 
     self._models_layout = ModelsLayoutMici()
     models_btn = SettingsBigButton("models", "")
@@ -71,10 +71,6 @@ class SettingsLayout(NavScroller):
     ])
 
     self._font_medium = gui_app.font(FontWeight.MEDIUM)
-
-  @property
-  def stats_layout(self):
-    return self._stats_layout
 
   def show_set_speed_assist(self):
     gui_app.push_widget(self._driving_panel)

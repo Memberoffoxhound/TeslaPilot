@@ -41,7 +41,7 @@ PROBE = textwrap.dedent('''
           modelV2=SimpleNamespace(meta=SimpleNamespace(disengagePredictions=SimpleNamespace(brakeDisengageProbs=[0.1], steerOverrideProbs=[0.1]))))
   ui_state.sm = sm
   ui_state.started = ui_state._started_prev = True
-  ui_state.started_frame = 0
+  ui_state._started_frame = 0
 
   from openpilot.selfdrive.ui.mici.onroad import status, model_renderer, confidence_ball, hud_renderer as hm
   from openpilot.selfdrive.ui.mici.onroad.model_renderer import ModelRenderer
@@ -102,7 +102,7 @@ PROBE = textwrap.dedent('''
   out["offroad_steer"] = ui_state.steer_status.value
   ui_state.started = True
   run(1)
-  ui_state.started_frame = 0  # keep the fake model data current
+  ui_state._started_frame = 0  # keep the fake model data current
   mads.state = MS.overriding
   out["mads_override"] = run()
   mads.active, mads.state = False, MS.paused
