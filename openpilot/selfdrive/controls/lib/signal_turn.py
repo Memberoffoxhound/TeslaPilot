@@ -2,7 +2,7 @@ import math
 
 from openpilot.cereal import log
 
-MAX_AGE_NS = 150_000_000
+MAX_AGE_NS = 200_000_000
 CONFIRM_NS = 100_000_000
 MAX_SPEED_MPS = 14.
 

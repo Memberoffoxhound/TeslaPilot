@@ -491,11 +491,27 @@ def test_desire_helper_waiting_for_lane(monkeypatch):
   assert helper.waiting_for_lane(cs_slow) is False
 
 
-def test_modeld_observes_frame_eof_on_camera_clock():
+def test_evidence_ages_from_frame_sof():
   import time
-  from pathlib import Path
   if hasattr(time, "CLOCK_BOOTTIME"):
     assert abs(frame_clock_ns() - time.clock_gettime_ns(time.CLOCK_BOOTTIME)) < 100_000_000
-  src = (Path(__file__).parents[2] / "modeld/modeld.py").read_text()
-  assert "now_ns = frame_clock_ns()" in src
-  assert "turn_intent.observe(sm, modelv2_send.modelV2, model_ns=meta_main.timestamp_eof, now_ns=now_ns," in src
+  cs, cc, plan = _cs(v_ego=25.0 * CV.MPH_TO_MS, right=True, a_ego=-1.0), _cc(), _plan(False)
+  frame_ns, lag_ns = 50_000_000, 60_000_000  # 20 Hz frames, SOF to observe
+  ev = SignalTurnEvidence()
+  sof = 10_000_000_000
+  for i in range(3):
+    ev.observe(cs, cc, _model(), model_ns=sof + i * frame_ns, now_ns=sof + i * frame_ns + lag_ns, plan=plan)
+  last = sof + 2 * frame_ns
+  assert ev.ready and ev.model_ns == last
+  # next select, one frame later
+  assert ev.current(cs, cc, plan, now_ns=last + lag_ns + frame_ns)
+  # one dropped frame still fits MAX_AGE_NS
+  assert last + lag_ns + 2 * frame_ns <= last + MAX_AGE_NS
+  assert ev.current(cs, cc, plan, now_ns=last + lag_ns + 2 * frame_ns)
+  # stale past MAX_AGE_NS
+  assert not ev.current(cs, cc, plan, now_ns=last + MAX_AGE_NS + 1)
+  assert ev.current(cs, cc, plan, now_ns=last + MAX_AGE_NS)
+  # a frame stamped after now is refused and clears the evidence
+  assert not ev.current(cs, cc, plan, now_ns=last - 1)
+  assert not ev.observe(cs, cc, _model(), model_ns=last + frame_ns + 1, now_ns=last + frame_ns, plan=plan)
+  assert not ev.ready and ev.model_ns == 0

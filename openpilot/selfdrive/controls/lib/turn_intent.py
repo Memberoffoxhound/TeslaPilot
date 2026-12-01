@@ -11,7 +11,7 @@ ATI_PARAM = "AutomaticTurnInitiation"
 LEGACY_TURN_PARAMS = ("TurnDesires", "TurnDesiresModelConfirm", "TurnDesiresNav")
 REFRESH_NS = 1_000_000_000
 TURN_SPEED_FORCE = 20 * CV.MPH_TO_MS
-FRAME_CLOCK = getattr(time, "CLOCK_BOOTTIME", time.CLOCK_MONOTONIC)  # camera timestamp_eof clock
+FRAME_CLOCK = getattr(time, "CLOCK_BOOTTIME", time.CLOCK_MONOTONIC)  # camera frame timestamp clock
 LEFT_MODS = frozenset(("left", "sharpleft"))
 RIGHT_MODS = frozenset(("right", "sharpright"))
 

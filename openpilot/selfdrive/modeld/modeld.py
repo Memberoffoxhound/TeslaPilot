@@ -505,7 +505,7 @@ def main(demo=False):
       l_lane_change_prob = desire_state[log.Desire.laneChangeLeft]
       r_lane_change_prob = desire_state[log.Desire.laneChangeRight]
       lane_change_prob = l_lane_change_prob + r_lane_change_prob
-      turn_intent.observe(sm, modelv2_send.modelV2, model_ns=meta_main.timestamp_eof, now_ns=now_ns,
+      turn_intent.observe(sm, modelv2_send.modelV2, model_ns=meta_main.timestamp_sof, now_ns=now_ns,
                           lane_change_state=DH.lane_change_state)
       DH.update(sm['carState'], sm['carControl'].latActive, lane_change_prob)
       modelv2_send.modelV2.meta.laneChangeState = DH.lane_change_state
