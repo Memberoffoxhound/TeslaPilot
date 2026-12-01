@@ -26,7 +26,8 @@ HEAD = textwrap.dedent('''
   from openpilot.common.params import Params
   ui = SimpleNamespace(sm=sm, params=Params(), status=UIStatus.ENGAGED, steer_status=UIStatus.ENGAGED, engaged=True,
                        started=True, started_frame=0, is_metric=False, received_since_started=lambda s: True,
-                       chestnut_state=CS.ACTIVE, accel_progress=None, has_longitudinal_control=True)
+                       chestnut_state=CS.ACTIVE, accel_progress=None, has_longitudinal_control=True,
+                       ui_modes={"LaneColor": 1, "CustomOnroadUi": 0, "CompassSize": 0})
   mod = types.ModuleType("openpilot.selfdrive.ui.ui_state")
   mod.ui_state, mod.UIStatus, mod.ChestnutState = ui, UIStatus, CS
   sys.modules["openpilot.selfdrive.ui.ui_state"] = mod

@@ -23,7 +23,9 @@ THEME_OPENPILOT_RGB = (0, 255, 64)
 
 
 def _mode(key: str, params: Params | None) -> int:
-  return int((params or ui_state.params).get(key, return_default=True) == 1)
+  if params is None:
+    return ui_state.ui_modes[key]  # per-frame callers: cached by update_params
+  return int(params.get(key, return_default=True) == 1)
 
 
 def lane_color_mode(params: Params | None = None) -> int:

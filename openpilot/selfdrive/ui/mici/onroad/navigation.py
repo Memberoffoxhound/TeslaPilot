@@ -1,3 +1,4 @@
+import functools
 import itertools
 import numpy as np
 import raylib_nb as rl
@@ -40,9 +41,10 @@ def _nav_accent(alpha: float = 1.0) -> rl.Color:
   return rl.Color(r, g, b, int(max(0.0, min(1.0, float(alpha))) * 255))
 
 
-def _map_colors() -> np.ndarray:
+@functools.cache
+def _map_colors(rgb: tuple[int, int, int]) -> np.ndarray:
   colors = MAP_GREY.copy()
-  colors[ROUTE_INTENSITY - 1:ROUTE_INTENSITY + 2] = _nav_theme_rgb()
+  colors[ROUTE_INTENSITY - 1:ROUTE_INTENSITY + 2] = rgb
   return colors
 
 
@@ -77,7 +79,7 @@ class NavigationPanel(Widget):
     frame = self._client.recv(timeout_ms=0)
     if frame is not None and self._texture is not None:
       gray = np.frombuffer(frame.data, dtype=np.uint8, count=SIZE * SIZE)
-      rl.update_texture(self._texture, _map_colors()[gray])
+      rl.update_texture(self._texture, _map_colors(_nav_theme_rgb())[gray])
       # Without a usable map, mapsd publishes black frames with a zero timestamp.
       self._frame_time = rl.get_time() if self._client.timestamp_sof else 0.0
 
@@ -113,10 +115,11 @@ class NavigationPanel(Widget):
       else:
         shape = [(-flip*9, 14), (-flip*9, -4), (-flip*2, -9), (flip*9, -9), (flip*3, -15), (flip*9, -9), (flip*3, -3)]
       points = [rl.Vector2(x + 31 + 1.4*px, y + NAV_ROW_CY + 1.4*py) for px, py in shape]
+      accent = _nav_accent()
       for a, b in itertools.pairwise(points):
-        rl.draw_line_ex(a, b, 7, _nav_accent())
+        rl.draw_line_ex(a, b, 7, accent)
       for point in points:
-        rl.draw_circle_v(point, 3.5, _nav_accent())
+        rl.draw_circle_v(point, 3.5, accent)
       gui_label(rl.Rectangle(x+64, y+11+NAV_HEADER_SHIFT, rect.width-72, 40),
                 format_distance(max(0, instruction.maneuverDistance)), 34, rl.WHITE, FontWeight.BOLD,
                 alignment_vertical=TextAlignmentVertical.TOP)

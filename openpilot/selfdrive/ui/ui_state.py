@@ -26,6 +26,7 @@ BACKLIGHT_MIN = 30  # the lowest backlight the display shows properly
 # auto brightness goes below the backlight's floor by dimming the UI, down to 40% black
 BRIGHTNESS_MIN = BACKLIGHT_MIN * 0.6 if HARDWARE.get_device_type() == "mici" else BACKLIGHT_MIN
 PARAM_UPDATE_TIME = 1 / 5.0
+UI_MODE_PARAMS = ("LaneColor", "CustomOnroadUi", "CompassSize")
 # the chestnut model being fetched or not yet fetched: the icon shows it as not ready, not failed
 CHESTNUT_MODEL_ALERTS = ("Offroad_ChestnutModelDownloading", "Offroad_ChestnutModelMissing")
 
@@ -71,6 +72,8 @@ class UIState:
 
   def _initialize(self):
     self.params = Params()
+    self.ui_modes: dict[str, int] = {}
+    self._update_ui_modes()
     self.sm = messaging.SubMaster(
       [
         "modelV2",
@@ -343,6 +346,9 @@ class UIState:
     else:
       self.chestnut_state = ChestnutState.ACTIVE
 
+  def _update_ui_modes(self) -> None:
+    self.ui_modes = {k: int(self.params.get(k, return_default=True) == 1) for k in UI_MODE_PARAMS}
+
   def update_params(self) -> None:
     # For slower operations
     # Update longitudinal control state
@@ -362,6 +368,7 @@ class UIState:
     tesla = self.CP is not None and self.CP.brand == "tesla"
     self.tesla_stepped_aside = tesla and self.started and tesla_step_aside.stepped_aside(self.params)
     self._park_state = park_offroad.get_state(self.params) if tesla and park_offroad.enabled(self.params) else park_offroad.NONE
+    self._update_ui_modes()
     self.is_metric = self.params.get_bool("IsMetric")
     self.initial_cruise_speed = self.params.get("InitialCruiseSpeedKph", return_default=True)
     self.always_on_dm = self.params.get_bool("AlwaysOnDM")
