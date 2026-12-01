@@ -29,12 +29,12 @@ jobs:
       - name: Fetch commaai/openpilot
         run: |
           git remote add comma https://github.com/commaai/openpilot.git
-          git fetch comma master --depth=200
+          git fetch comma master
 
       - name: Driver monitoring and excessive-actuation checks must match comma, except the pinned MADS diff
         run: |
           set -euo pipefail
-          BASE=$(git merge-base comma/master HEAD || git rev-parse comma/master)
+          BASE=$(git merge-base comma/master HEAD)
           echo "base with commaai/openpilot master: $BASE"
           .github/fork-safety/check.sh check "$BASE" .github/fork-safety/openpilot.allow \
             openpilot/selfdrive/monitoring \
@@ -45,7 +45,7 @@ jobs:
         run: |
           set -euo pipefail
           git remote add comma https://github.com/commaai/opendbc.git || true
-          git fetch comma master --depth=200
+          git fetch comma master
           BASE=$(git merge-base comma/master HEAD)
           echo "merge-base with commaai/opendbc master: $BASE"
           ../.github/fork-safety/check.sh check "$BASE" ../.github/fork-safety/opendbc.allow opendbc/safety
