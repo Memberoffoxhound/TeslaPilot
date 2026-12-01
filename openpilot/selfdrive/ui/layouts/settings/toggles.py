@@ -32,7 +32,7 @@ DESCRIPTIONS = {
   "SetSpeedAssist": tr_noop(
     "Accelerate up to the set speed, or the personality's following distance behind a lead, when the driving model " +
     "would drive slower. The model still decides when to slow down. Requires openpilot longitudinal control. " +
-    "From sunnypilot (zephleggett)."
+    "From sunnypilot."
   ),
   "IsLdwEnabled": tr_noop(
     "Receive alerts to steer back into the lane when your vehicle drifts over a detected lane line " +

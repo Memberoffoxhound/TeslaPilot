@@ -100,13 +100,13 @@ class DrivingLayoutMici(NavScroller):
                                                                "Aggressive follows closer, with firmer gas and braking.\n" +
                                                                "Relaxed follows at the same distance as Standard, with gentler acceleration.\n" +
                                                                "Use the steering wheel distance button on supported cars.")
-    # Based on rav4kumar's implementation of Automatic Lane Change (sunnypilot).
+    # Based on sunnypilot's Automatic Lane Change.
     self._alc_btn = BigToggle("auto lane change", initial_state=ui_state.params.get_bool("AutoLaneChangeEnabled"),
                              toggle_callback=self._on_alc)
     self._ati_btn = BigToggle("automatic turn initiation",
                               initial_state=get_bool(ui_state.params, ATI_PARAM, False),
                               toggle_callback=self._on_ati, description=ATI_DESCRIPTION)
-    # Set Speed Assist, from sunnypilot (zephleggett). Only with openpilot longitudinal.
+    # Set Speed Assist, from sunnypilot. Only with openpilot longitudinal.
     self._ssa_toggle = BigParamControl("set speed assist", "SetSpeedAssist",
                                        description="Accelerate up to the set speed, or the following distance behind a lead,\n" +
                                                    "when the driving model would drive slower. The model still decides when to slow down.\n" +
