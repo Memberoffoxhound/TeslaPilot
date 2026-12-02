@@ -1,0 +1,78 @@
+# The Jetlink status display: the chestnut icons driven by
+# jetlink's Status.icon() (ui_state._jetlink_state), and the models panel's lines
+# (selfdrive/ui/accelerator_link.py). ui_state needs raylib, so its ChestnutState
+# values are read from the source.
+import ast
+import itertools
+from pathlib import Path
+from types import SimpleNamespace
+
+import pytest
+
+from openpilot.selfdrive.ui import accelerator_link as al
+
+UI = Path(__file__).resolve().parents[1]
+
+
+def chestnut_values() -> set[str]:
+  tree = ast.parse((UI / 'ui_state.py').read_text())
+  cls = next(n for n in tree.body if isinstance(n, ast.ClassDef) and n.name == 'ChestnutState')
+  return {n.value.value for n in cls.body if isinstance(n, ast.Assign)}
+
+
+@pytest.fixture(autouse=True)
+def env(tmp_path, monkeypatch):
+  monkeypatch.setenv('PARAMS_ROOT', str(tmp_path))
+
+
+def status(runnable=True, **kw):
+  from jetlink.openpilot.status import Status
+  base = {'enabled': True, 'mode': 'ios', 'transport': 'iOS over USB (iPhone17,2)', 'present': True, 'port': 'host',
+          'ready': runnable, 'reason': None, 'progress': None, 'model': 'Cinque Terre V3 Model',
+          'default_model': 'Cinque Terre V3 Model'}
+  base.update(kw)
+  return Status(**base)
+
+
+def test_every_icon_is_a_chestnut_state():
+  values = chestnut_values()
+  assert 'waiting' in values
+  states = ('none', 'joining', 'retrying', 'ready', 'running', 'unavailable')
+  for present, runnable, stage in itertools.product((True, False), (True, False), (None, 'download', 'failed', 'ready')):
+    s = status(present=present, runnable=runnable, progress={'stage': stage, 'frac': 0.5, 'msg': 'x'} if stage else None)
+    for started, seen, big, st in itertools.product((True, False), (True, False), (True, False), states):
+      assert s.icon(started, seen, big, st) in values
+
+
+def test_icon_states():
+  s = status()
+  assert s.icon(False, False, False, 'none') == 'ready'
+  assert status(progress={'stage': 'download', 'frac': 0.4, 'msg': '1 GB'}).icon(False, False, False, 'none') == 'loading'
+  assert s.icon(True, True, True, 'running') == 'active'
+  assert s.icon(True, True, False, 'ready') == 'waiting'          # dimmed on home
+  assert s.icon(True, True, False, 'joining') == 'loading'
+  assert s.icon(True, True, False, 'unavailable') == 'failed'
+  assert status(present=False).icon(True, True, False, 'none') == 'disconnected'
+
+
+def test_home_uses_chestnut_icons_only():
+  home = (UI / 'mici/layouts/home.py').read_text()
+  hud = (UI / 'mici/onroad/hud_renderer.py').read_text()
+  assert 'jetlink_metal' not in home + hud and 'jetlink_status' not in home + hud
+  assert 'ChestnutState.WAITING' in home and 'set_opacity(0.5 if waiting else 1.0)' in home
+  assert not list((UI.parent / 'assets/icons_mici').glob('jetlink_metal*'))
+
+
+def test_progress_and_drops():
+  assert al.big_model_progress(None) is None
+  assert al.big_model_progress(SimpleNamespace(progress={'stage': 'ready'})) is None
+  p = al.big_model_progress(SimpleNamespace(mode='ios', progress={'stage': 'join', 'frac': 0, 'msg': 'linking', 'drops': 3}))
+  assert p == ('join', 0.0, 'linking, check cable or app (3 drops)')
+
+
+def test_ui_does_not_guess_a_chestnut_from_a_cable():
+  ui = (UI / 'ui_state.py').read_text()
+  modeld = (UI.parent / 'modeld/modeld.py').read_text()
+  assert 'chestnut_cable(self.usb_connected)' not in ui
+  assert 'accel_mode' not in modeld
+  assert 'jetlink_adapter.chestnut_cable()' in modeld
