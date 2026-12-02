@@ -1,8 +1,12 @@
 from openpilot.cereal import log
 from openpilot.common.params import Params, UnknownKeyName
+from openpilot.selfdrive.ui.layouts.settings.common import ALC_CARDS
 from openpilot.system.ui.widgets import Widget
 from openpilot.system.ui.widgets.list_view import ListItem, multiple_button_item, toggle_item
 from openpilot.system.ui.widgets.scroller_tici import Scroller
+from openpilot.system.ui.widgets.confirm_dialog import ConfirmDialog
+from openpilot.system.ui.lib.application import gui_app
+from openpilot.system.ui.widgets import DialogResult
 from openpilot.system.ui.lib.multilang import tr, tr_noop
 from openpilot.selfdrive.ui.ui_state import ui_state
 from openpilot.selfdrive.ui.layouts.settings.initial_cruise_speed import InitialCruiseSpeedControl
@@ -21,6 +25,7 @@ DESCRIPTIONS = {
     "Relaxed lets the driving model decide your speed, regardless of max speed. Relaxed is recommended. " +
     "On supported cars, you can cycle through these personalities with your steering wheel distance button."
   ),
+  "AutoLaneChangeEnabled": tr_noop(" ".join(ALC_CARDS + ["When off, a steering-wheel nudge is required (stock openpilot)."])),
   "IsLdwEnabled": tr_noop(
     "Receive alerts to steer back into the lane when your vehicle drifts over a detected lane line " +
     "without a turn signal activated while driving over 31 mph (50 km/h)."
@@ -49,6 +54,12 @@ class TogglesLayout(Widget):
         lambda: tr("Disengage on Accelerator Pedal"),
         DESCRIPTIONS["DisengageOnAccelerator"],
         "disengage_on_accelerator.png",
+        False,
+      ),
+      "AutoLaneChangeEnabled": (
+        lambda: tr("Auto Lane Change"),
+        DESCRIPTIONS["AutoLaneChangeEnabled"],
+        "warning.png",
         False,
       ),
       "IsLdwEnabled": (
@@ -172,12 +183,25 @@ class TogglesLayout(Widget):
     self._scroller.render(rect)
 
   def _toggle_callback(self, state: bool, param: str):
+    if param == "AutoLaneChangeEnabled" and state:
+      self._confirm_alc()
+      return
     self._params.put_bool(param, state, block=True)
     if param == "IsMetric":
       self._update_toggles()
 
     if self._toggle_defs[param][3]:
       self._params.put_bool("OnroadCycleRequested", True, block=True)
+
+  def _confirm_alc(self):
+    def confirm_callback(result: DialogResult):
+      if result == DialogResult.CONFIRM:
+        self._params.put_bool("AutoLaneChangeEnabled", True, block=True)
+      else:
+        self._toggles["AutoLaneChangeEnabled"].action_item.set_state(False)
+
+    content = f"<h1>{tr('Auto Lane Change')}</h1><br><p>{tr(DESCRIPTIONS['AutoLaneChangeEnabled'])}</p>"
+    gui_app.push_widget(ConfirmDialog(content, tr("Enable"), rich=True, callback=confirm_callback))
 
   def _set_longitudinal_personality(self, button_index: int):
     self._params.put("LongitudinalPersonality", button_index, block=True)

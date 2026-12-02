@@ -1,13 +1,22 @@
+from collections.abc import Callable
+
 from openpilot.cereal import log
 
 from openpilot.system.ui.widgets.scroller import NavScroller
-from openpilot.selfdrive.ui.mici.widgets.button import BigParamControl, BigMultiParamToggle
+from openpilot.selfdrive.ui.mici.widgets.button import BigParamControl, BigMultiParamToggle, BigToggle
+from openpilot.selfdrive.ui.mici.widgets.dialog import wire_confirm
 from openpilot.system.ui.lib.application import gui_app
-from openpilot.selfdrive.ui.layouts.settings.common import restart_needed_callback
+from openpilot.selfdrive.ui.layouts.settings.common import ALC_CARDS, restart_needed_callback
 from openpilot.selfdrive.ui.ui_state import ui_state
 from openpilot.selfdrive.ui.mici.layouts.settings.initial_cruise_speed import InitialCruiseSpeedButton
 
 PERSONALITY_TO_INT = log.LongitudinalPersonality.schema.enumerants
+
+
+class AutoLaneChangeConfirmPage(NavScroller):
+  def __init__(self, on_confirm: Callable[[], None]):
+    super().__init__()
+    wire_confirm(self, "enabling\nauto lane change", ALC_CARDS, on_confirm)
 
 
 class DrivingLayoutMici(NavScroller):
@@ -19,6 +28,8 @@ class DrivingLayoutMici(NavScroller):
                                                                "Aggressive follows closer, with firmer gas and braking.\n" +
                                                                "Relaxed follows at the same distance as Standard, with gentler acceleration.\n" +
                                                                "Use the steering wheel distance button on supported cars.")
+    self._alc_btn = BigToggle("auto lane change", initial_state=ui_state.params.get_bool("AutoLaneChangeEnabled"),
+                              toggle_callback=self._on_alc)
     self._initial_cruise_speed = InitialCruiseSpeedButton()
     self._initial_cruise_speed.set_visible(lambda: ui_state.CP is not None and ui_state.has_longitudinal_control and not ui_state.CP.pcmCruise)
     ldw_toggle = BigParamControl("lane departure warnings", "IsLdwEnabled",
@@ -30,6 +41,7 @@ class DrivingLayoutMici(NavScroller):
                                                    "Disable to use your car's stock driver assistance.")
 
     self._scroller.add_widgets([
+      self._alc_btn,
       self._personality_toggle,
       self._initial_cruise_speed,
       always_on_dm_toggle,
@@ -39,6 +51,7 @@ class DrivingLayoutMici(NavScroller):
 
     # Toggle lists
     self._refresh_toggles = (
+      ("AutoLaneChangeEnabled", self._alc_btn),
       ("IsLdwEnabled", ldw_toggle),
       ("AlwaysOnDM", always_on_dm_toggle),
       ("OpenpilotEnabledToggle", enable_openpilot),
@@ -76,3 +89,15 @@ class DrivingLayoutMici(NavScroller):
     # Refresh toggles from params to mirror external changes
     for key, item in self._refresh_toggles:
       item.set_checked(ui_state.params.get_bool(key))
+
+  def _on_alc(self, state: bool):
+    # on waits for the confirm page, off applies at once
+    def set_to(on: bool):
+      ui_state.params.put_bool("AutoLaneChangeEnabled", on, block=True)
+      self._alc_btn.set_checked(on)
+
+    if state:
+      self._alc_btn.set_checked(False)
+      gui_app.push_widget(AutoLaneChangeConfirmPage(lambda: set_to(True)))
+    else:
+      set_to(False)
