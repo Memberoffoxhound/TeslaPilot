@@ -149,8 +149,8 @@ def test_owned_again_restarts_return_timer():
 
 
 def test_is_park():
-  assert tsa.is_park("park") and tsa.is_park(1)
-  assert not tsa.is_park("drive") and not tsa.is_park(4) and not tsa.is_park("unknown")
+  assert tsa.is_park("park")
+  assert not tsa.is_park("drive") and not tsa.is_park(1) and not tsa.is_park("unknown")
 
 
 # -- params -------------------------------------------------------------------

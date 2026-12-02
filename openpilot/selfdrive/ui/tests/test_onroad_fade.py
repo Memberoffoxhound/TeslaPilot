@@ -24,7 +24,7 @@ HEAD = textwrap.dedent('''
     frame, recv_frame, alive = 1, {"carState": 10, "selfdriveState": 10}, {"longitudinalPlan": False}
   sm = SM(selfdriveState=ss, carState=car, longitudinalPlan=SimpleNamespace(hasLead=False))
   from openpilot.common.params import Params
-  ui = SimpleNamespace(sm=sm, params=Params(), status=UIStatus.ENGAGED, steer_status=UIStatus.ENGAGED, engaged=True,
+  ui = SimpleNamespace(sm=sm, params=Params(), status=UIStatus.ENGAGED, engaged=True,
                        started=True, started_frame=0, is_metric=False, received_since_started=lambda s: True,
                        chestnut_state=CS.ACTIVE, accel_progress=None, has_longitudinal_control=True,
                        ui_modes={"LaneColor": 1, "CustomOnroadUi": 0, "CompassSize": 0})
@@ -68,7 +68,7 @@ HEAD = textwrap.dedent('''
 
   def frames(n=1, status=None, top=True, slot=False, **kw):
     if status is not None:
-      ui.status = ui.steer_status = status
+      ui.status = status
       ui.engaged = ss.enabled = status != UIStatus.DISENGAGED
     for k, v in kw.items():
       setattr(ui, k, v)
@@ -99,12 +99,12 @@ FADE = textwrap.dedent('''
   out = {}
   frames(120, UIStatus.ENGAGED)
   out["engaged"] = frames()
-  out["max_engaged"] = hud.set_speed_alpha()
+  out["max_engaged"] = hud.speed_alpha()
   mid = frames(6, UIStatus.DISENGAGED)
-  out["mid"], out["max_mid"] = mid, hud.set_speed_alpha()
+  out["mid"], out["max_mid"] = mid, hud.speed_alpha()
   frames(240)
   out["disengaged"] = frames()
-  out["max_disengaged"] = hud.set_speed_alpha()
+  out["max_disengaged"] = hud.speed_alpha()
   frames(240, UIStatus.ENGAGED, top=False)
   out["alert"] = frames(top=False)
   S["size"] = 0

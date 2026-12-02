@@ -30,6 +30,7 @@ OVERLAY_MERGED = os.path.join(STAGING_ROOT, "merged")
 FINALIZED = os.path.join(STAGING_ROOT, "finalized")
 
 OVERLAY_INIT = Path(os.path.join(BASEDIR, ".overlay_init"))
+LFS_EXCLUDE = ["--exclude", BIG_MODEL]
 
 # do not allow to engage after this many hours onroad and this many routes
 HOURS_NO_CONNECTIVITY_MAX = 27
@@ -172,9 +173,6 @@ def init_overlay() -> None:
   git_diff = run(["git", "diff", "--submodule=diff"], OVERLAY_MERGED)
   params.put("GitDiff", git_diff, block=True)
   cloudlog.info(f"git diff output:\n{git_diff}")
-
-
-LFS_EXCLUDE = ["--exclude", BIG_MODEL]
 
 
 def finalize_update() -> None:

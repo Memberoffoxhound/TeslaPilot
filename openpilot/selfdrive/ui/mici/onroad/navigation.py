@@ -24,7 +24,8 @@ NAV_ROW_CY = 42
 NAV_HEADER_SHIFT = 12
 NAV_MAP_TOP = 68
 
-# dim the white roads; the route is tinted with the theme
+# Recolor the model's grayscale frame for people: dim the white roads and make the grey route pop. Only the route's
+# exact level (and its neighbors) is recolored, so antialiased road edges passing through that grey stay grey.
 MAP_GREY = np.repeat(np.round(np.arange(256) * 0.45).astype(np.uint8)[:, None], 3, axis=1)
 
 

@@ -115,8 +115,7 @@ def stepped_aside(params) -> bool:
 
 
 def is_park(gear) -> bool:
-  # capnp CarState reads the enum by name; opendbc's GearShifter.park is 1
-  return str(gear) == "park" or (isinstance(gear, int) and gear == 1)
+  return str(gear) == "park"
 
 
 class TeslaStepAside:

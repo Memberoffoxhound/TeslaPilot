@@ -278,24 +278,29 @@ class AugmentedRoadView(CameraView):
                                                              alert_to_render.visual_alert == VisualAlert.steerRequired)
     self._hud_renderer.set_wheel_critical_icon(warning and event not in DM_ALERTS)
     self._driver_state_renderer.set_warning(warning and event in DM_ALERTS and (ui_state.status != UIStatus.DISENGAGED or ui_state.always_on_dm))
-    # ball under the hud and alerts
-    self._confidence_ball.set_hidden(show_navigation or (alert_to_render is not None and not not_animating_out))
-    self._confidence_ball.set_left(custom_onroad_ui(), self._hud_renderer.set_speed_alpha())
-    self._confidence_ball.render(self._content_rect)
     self._hud_renderer.set_navigation_shown(show_navigation)
-    # with the small compass the personality moves to the video's bottom right, under alerts, and shares it with the gpu icon
-    small_compass = custom_onroad_ui() and (show_navigation or compass_size() != COMPASS_LARGE)
-    if small_compass and not show_navigation:
-      self._hud_renderer.set_slot_partner(self._long_indicator.shown, self._long_indicator.highlighting)
     self._long_indicator.set_has_lead(ui_state.started and self._model_renderer.has_lead)
-    self._hud_renderer.render(self._content_rect)
-    if small_compass and not show_navigation:
-      c = self._content_rect
-      self._long_indicator.set_should_draw(alert_to_render is None and not self._hud_renderer.slot_busy())
-      self._long_indicator.render(rl.Rectangle(c.x + c.width - LONG_MARGIN - LONG_RECT_W, c.y + c.height - LONG_RECT_BOTTOM, LONG_RECT_W, c.height))
-    elif show_navigation:
-      self._long_indicator.set_should_draw(False)
-    self._alert_renderer.render(self._content_rect)
+    self._confidence_ball.set_hidden(show_navigation or (alert_to_render is not None and not not_animating_out))
+    self._confidence_ball.set_left(custom_onroad_ui(), self._hud_renderer.speed_alpha())
+    if custom_onroad_ui():
+      # ball under the hud and alerts
+      self._confidence_ball.render(self._content_rect)
+      # with the small compass the personality moves to the video's bottom right, under alerts, and shares it with the gpu icon
+      small_compass = show_navigation or compass_size() != COMPASS_LARGE
+      if small_compass and not show_navigation:
+        self._hud_renderer.set_slot_partner(self._long_indicator.shown, self._long_indicator.highlighting)
+      self._hud_renderer.render(self._content_rect)
+      if small_compass and not show_navigation:
+        c = self._content_rect
+        self._long_indicator.set_should_draw(alert_to_render is None and not self._hud_renderer.slot_busy())
+        self._long_indicator.render(rl.Rectangle(c.x + c.width - LONG_MARGIN - LONG_RECT_W, c.y + c.height - LONG_RECT_BOTTOM, LONG_RECT_W, c.height))
+      elif show_navigation:
+        self._long_indicator.set_should_draw(False)
+      self._alert_renderer.render(self._content_rect)
+    else:
+      self._alert_renderer.render(self._content_rect)
+      self._hud_renderer.render(self._content_rect)
+      self._confidence_ball.render(self._content_rect)
 
     # Draw fake rounded border
     rl.draw_rectangle_rounded_lines_ex(self._content_rect, 0.2 * 1.02, 10, 50, rl.BLACK)

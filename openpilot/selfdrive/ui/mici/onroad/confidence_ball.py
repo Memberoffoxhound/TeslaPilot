@@ -61,9 +61,8 @@ class ConfidenceBall(Widget):
     status_dot_radius = 16
     margin = 10
     dot_x = self._rect.x + margin + status_dot_radius if self._left else self._rect.x + self._rect.width - margin - status_dot_radius
-    # rests at the bottom while disengaged. the color still comes from the confidence, so it doesn't pass through the low zones
-    height = self._confidence_filter.x * (1 - self._status.weight(UIStatus.DISENGAGED))
-    dot_height = (1 - height) * (self._rect.height - 2 * (status_dot_radius + margin)) + status_dot_radius + margin
+    # rests at the bottom while disengaged
+    dot_height = (1 - self._confidence_filter.x) * (self._rect.height - 2 * (status_dot_radius + margin)) + status_dot_radius + margin
     dot_height = self._rect.y + dot_height
 
     # confidence zones while engaged, top and bottom gradient colors

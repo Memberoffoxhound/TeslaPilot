@@ -7,6 +7,7 @@ from openpilot.selfdrive.ui.mici.onroad import DIMMED_ICON_ALPHA, glow_highlight
 from openpilot.selfdrive.ui.mici.onroad.status import StatusFade, lerp_color
 from openpilot.selfdrive.ui.mici.onroad.torque_bar import TorqueBar
 from openpilot.selfdrive.ui.ui_state import ui_state, UIStatus, ChestnutState
+from openpilot.selfdrive.ui import accel_progress
 from openpilot.selfdrive.ui.mici.widgets.fill_icon import draw_progress
 from openpilot.selfdrive.ui.layouts.settings.common import (
   custom_onroad_ui, heading_deg, heading_letter, compass_size, COMPASS_LARGE,
@@ -48,7 +49,6 @@ SLOT_CX, SLOT_CY = 42, 50  # gpu icon center from the video's bottom right with 
 SLOT_SHOW, SLOT_PEEK, SLOT_FAILED, SLOT_COMPILE_EVERY = 3.0, 2.0, 4.0, 30.0  # s, how long it takes the slot
 WHEEL_SIZE = 52
 WHEEL_WHITE = rl.Color(255, 255, 255, 255)
-WHEEL_GREEN = rl.Color(0, 255, 64, 255)
 WHEEL_ORANGE = rl.Color(255, 115, 0, 255)
 
 
@@ -230,7 +230,7 @@ class HudRenderer(Widget):
   def slot_busy(self) -> bool:
     return self._slot_want or self._chestnut_alpha_filter.x > 1e-2
 
-  def set_speed_alpha(self) -> float:
+  def speed_alpha(self) -> float:
     return self._set_speed_alpha
 
   def drawing_top_icons(self) -> bool:
@@ -311,7 +311,7 @@ class HudRenderer(Widget):
       icon, opacity = self._txt_chestnut, 1.0
     elif loading:
       icon = self._txt_chestnut
-      opacity = 0.35 + 0.65 * (0.5 - 0.5 * math.cos(now * 6.0))
+      opacity = accel_progress.pulse(now)
     elif failed:
       icon, opacity = self._txt_chestnut_orange, 1.0
     elif state == ChestnutState.ACTIVE:
