@@ -31,6 +31,11 @@ DESCRIPTIONS = {
     "without a turn signal activated while driving over 31 mph (50 km/h)."
   ),
   "AlwaysOnDM": tr_noop("Enable driver monitoring even when openpilot is not engaged."),
+  "TeslaStepAside": tr_noop(
+    "When Tesla Autosteer or FSD is selected or driving (or Summon / Autopark is active), openpilot steps aside: " +
+    "the harness relay stays open and nothing is sent, so Tesla drives untouched. An alert shows for 5 seconds, " +
+    "then the screen turns off until Tesla is back on TACC (touch to wake)."
+  ),
   'RecordFront': tr_noop("Upload data from the cabin camera and help improve the driver monitoring algorithm."),
   "IsMetric": tr_noop("Display speed in km/h instead of mph."),
   "RecordAudio": tr_noop("Record and store microphone audio while driving. The audio will be included in the dashcam video in comma connect."),
@@ -67,6 +72,12 @@ class TogglesLayout(Widget):
         DESCRIPTIONS["IsLdwEnabled"],
         "warning.png",
         False,
+      ),
+      "TeslaStepAside": (
+        lambda: tr("Step Aside for Tesla Autosteer/FSD"),
+        DESCRIPTIONS["TeslaStepAside"],
+        "chffr_wheel.png",
+        True,
       ),
       "AlwaysOnDM": (
         lambda: tr("Always-On Driver Monitoring"),

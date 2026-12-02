@@ -15,6 +15,7 @@ from openpilot.system.ui.lib.application import gui_app
 from openpilot.common.hardware import HARDWARE, PC
 from openpilot.common.hardware.usb import cable_connected, get_usb_state, is_chestnut_usb_id, usb_host_connected
 from openpilot.selfdrive.modeld.helpers import chestnut_compiled
+from openpilot.selfdrive.car import tesla_step_aside
 from openpilot.selfdrive.selfdrived.alertmanager import OFFROAD_ALERTS
 
 BACKLIGHT_OFFROAD = 65 if HARDWARE.get_device_type() == "mici" else 50
@@ -116,6 +117,7 @@ class UIState:
     self.is_body: bool | None = False
     self.CP: car.CarParams | None = None
     self.light_sensor: float = -1.0
+    self.tesla_stepped_aside: bool = False
 
     self._params_thread: threading.Thread | None = None
 
@@ -259,6 +261,8 @@ class UIState:
         self.has_longitudinal_control = self.CP.openpilotLongitudinalControl
 
     self.recording_audio = self.params.get_bool("RecordAudio") and self.started
+    tesla = self.CP is not None and self.CP.brand == "tesla"
+    self.tesla_stepped_aside = tesla and self.started and tesla_step_aside.stepped_aside(self.params)
     self.is_metric = self.params.get_bool("IsMetric")
     self.initial_cruise_speed = self.params.get("InitialCruiseSpeedKph", return_default=True)
     self.always_on_dm = self.params.get_bool("AlwaysOnDM")
@@ -295,6 +299,7 @@ class Device:
     self._interactive_timeout_callbacks: list[Callable] = []
     self._prev_timed_out = False
     self._awake: bool = True
+    self._stepped_aside_t: float | None = None
 
     self._offroad_brightness: int = BACKLIGHT_OFFROAD
     self._last_brightness: int = 0
@@ -392,7 +397,15 @@ class Device:
         callback()
     self._prev_timed_out = interaction_timeout
 
-    self._set_awake(ui_state.ignition or not interaction_timeout or PC)
+    # stepped aside: the display goes off after the alert while Tesla drives; a touch wakes it
+    if ui_state.tesla_stepped_aside:
+      if self._stepped_aside_t is None:
+        self._stepped_aside_t = time.monotonic()
+    else:
+      self._stepped_aside_t = None
+    step_aside_dark = self._stepped_aside_t is not None and time.monotonic() - self._stepped_aside_t > tesla_step_aside.ALERT_S
+
+    self._set_awake((ui_state.ignition and not step_aside_dark) or not interaction_timeout or PC)
 
   def _set_awake(self, on: bool):
     if on != self._awake:

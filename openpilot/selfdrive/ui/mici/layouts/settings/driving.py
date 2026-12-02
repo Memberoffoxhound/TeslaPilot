@@ -8,6 +8,7 @@ from openpilot.selfdrive.ui.mici.widgets.dialog import wire_confirm
 from openpilot.system.ui.lib.application import gui_app
 from openpilot.selfdrive.ui.layouts.settings.common import ALC_CARDS, restart_needed_callback
 from openpilot.selfdrive.ui.ui_state import ui_state
+from openpilot.selfdrive.car import tesla_step_aside
 from openpilot.selfdrive.ui.mici.layouts.settings.initial_cruise_speed import InitialCruiseSpeedButton
 
 PERSONALITY_TO_INT = log.LongitudinalPersonality.schema.enumerants
@@ -36,6 +37,10 @@ class DrivingLayoutMici(NavScroller):
                                  description="Warn when you drift across a detected lane line.\n" +
                                              "Only above 31 mph (50 km/h), with no turn signal.")
     always_on_dm_toggle = BigParamControl("always-on driver monitor", "AlwaysOnDM", description="Monitor the driver even when openpilot is not engaged.")
+    step_aside_toggle = BigParamControl("step aside for tesla fsd", tesla_step_aside.PARAM_ENABLED, toggle_callback=restart_needed_callback,
+                                        description="When Tesla Autosteer or FSD is selected or driving (or Summon),\n" +
+                                                    "openpilot steps aside: relay open, nothing sent,\n" +
+                                                    "screen off after a 5 s alert. Back when Tesla is on TACC.")
     enable_openpilot = BigParamControl("enable openpilot", "OpenpilotEnabledToggle", toggle_callback=restart_needed_callback,
                                        description="Enable to use openpilot driver assistance.\n" +
                                                    "Disable to use your car's stock driver assistance.")
@@ -46,6 +51,7 @@ class DrivingLayoutMici(NavScroller):
       self._initial_cruise_speed,
       always_on_dm_toggle,
       ldw_toggle,
+      step_aside_toggle,
       enable_openpilot,
     ])
 
@@ -54,9 +60,11 @@ class DrivingLayoutMici(NavScroller):
       ("AutoLaneChangeEnabled", self._alc_btn),
       ("IsLdwEnabled", ldw_toggle),
       ("AlwaysOnDM", always_on_dm_toggle),
+      (tesla_step_aside.PARAM_ENABLED, step_aside_toggle),
       ("OpenpilotEnabledToggle", enable_openpilot),
     )
 
+    step_aside_toggle.set_enabled(lambda: not ui_state.engaged)
     enable_openpilot.set_enabled(lambda: not ui_state.engaged)
     always_on_dm_toggle.set_enabled(not ui_state.params.get_bool("AlwaysOnDMLock"))
 
