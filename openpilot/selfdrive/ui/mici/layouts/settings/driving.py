@@ -76,6 +76,8 @@ class DrivingLayoutMici(NavScroller):
                                         description="When Tesla Autosteer or FSD is selected or driving (or Summon),\n" +
                                                     "openpilot steps aside: relay open, nothing sent,\n" +
                                                     "screen off after a 5 s alert. Back when Tesla is on TACC.")
+    drive_summary_toggle = BigParamControl("drive summary", "DriveSummary",
+                                           description="Show a summary card when a drive ends or the car is put in Park.")
     enable_openpilot = BigParamControl("enable openpilot", "OpenpilotEnabledToggle", toggle_callback=restart_needed_callback,
                                        description="Enable to use openpilot driver assistance.\n" +
                                                    "Disable to use your car's stock driver assistance.")
@@ -87,6 +89,7 @@ class DrivingLayoutMici(NavScroller):
       always_on_dm_toggle,
       ldw_toggle,
       step_aside_toggle,
+      drive_summary_toggle,
       enable_openpilot,
     ])
 
@@ -96,6 +99,7 @@ class DrivingLayoutMici(NavScroller):
       ("IsLdwEnabled", ldw_toggle),
       ("AlwaysOnDM", always_on_dm_toggle),
       (tesla_step_aside.PARAM_ENABLED, step_aside_toggle),
+      ("DriveSummary", drive_summary_toggle),
       ("OpenpilotEnabledToggle", enable_openpilot),
     )
 

@@ -1,6 +1,7 @@
 import time
 import raylib_nb as rl
 import openpilot.cereal.messaging as messaging
+from opendbc.car.structs import car
 from openpilot.selfdrive.ui.mici.layouts.home import MiciHomeLayout
 from openpilot.selfdrive.ui.mici.layouts.settings.settings import SettingsLayout
 from openpilot.selfdrive.ui.mici.layouts.offroad_alerts import MiciOffroadAlerts
@@ -10,10 +11,15 @@ from openpilot.selfdrive.ui.mici.layouts.onboarding import OnboardingWindow
 from openpilot.selfdrive.ui.body.layouts.onroad import BodyLayout
 from openpilot.system.ui.widgets import Widget
 from openpilot.system.ui.widgets.scroller import Scroller
+from openpilot.selfdrive.ui import tripstats
+from openpilot.selfdrive.ui.mici.widgets.drive_summary_card import DriveSummaryCard
 from openpilot.system.ui.lib.application import gui_app
 
 
+GearShifter = car.CarState.GearShifter
+
 ONROAD_DELAY = 2.5  # seconds
+LAST_TRIP_DELAY = 1.0  # seconds
 GREET_IGNITION_OFF_TIME = 60 * 60  # greet again when the car turns on after being off this long
 
 
@@ -25,7 +31,10 @@ class MiciMainLayout(Scroller):
 
     self._prev_onroad = False
     self._prev_standstill = False
+    self._prev_parked = False
     self._onroad_time_delay: float | None = None
+    self._last_trip_at: float | None = None
+    self._setup = False
     self._prev_ignition = False
     self._ignition_off_time = time.monotonic()  # home already greets on boot
 
@@ -33,7 +42,8 @@ class MiciMainLayout(Scroller):
     self._home_layout = MiciHomeLayout()
     self._alerts_layout = MiciOffroadAlerts()
     self._settings_layout = SettingsLayout()
-    self._car_onroad_layout = AugmentedRoadView(bookmark_callback=self._on_bookmark_clicked)
+    self._summary = DriveSummaryCard()
+    self._car_onroad_layout = AugmentedRoadView(bookmark_callback=self._on_bookmark_clicked, summary=self._summary)
     self._body_onroad_layout = BodyLayout()
 
     # Initialize widget rects
@@ -89,6 +99,16 @@ class MiciMainLayout(Scroller):
     layout_x = int(layout.rect.x)
     self._scroller.scroll_to(layout_x, smooth=True)
 
+  def _update_state(self):
+    super()._update_state()
+    tripstats.tick(ui_state)
+
+  def _render(self, _):
+    if not self._setup:
+      self._setup = True
+      self._last_trip_at = rl.get_time() + LAST_TRIP_DELAY
+    super()._render(self._rect)
+
   def _handle_transitions(self):
     # greet when getting in the car after it's been off for a while
     if ui_state.ignition != self._prev_ignition:
@@ -102,6 +122,20 @@ class MiciMainLayout(Scroller):
     if gui_app.widget_in_stack(self._onboarding_window):
       return
 
+    # trip summary: up on Park, or on the offroad edge below
+    parked = ui_state.started and ui_state.sm['carState'].gearShifter == GearShifter.park
+    if ui_state.ignition and not parked and (ui_state.started or not self._summary.last):
+      self._summary.clear()
+    elif parked and not self._prev_parked:
+      self._summary.begin()
+    self._prev_parked = parked
+
+    # last trip summary: once, after the UI is up, offroad, if that trip's card never came up
+    if self._last_trip_at is not None and rl.get_time() >= self._last_trip_at:
+      self._last_trip_at = None
+      if not ui_state.started and self._summary.drive is None and self._summary.begin(last=True):
+        self._scroll_to(self._onroad_layout)
+
     if ui_state.started != self._prev_onroad:
       self._prev_onroad = ui_state.started
 
@@ -109,8 +143,11 @@ class MiciMainLayout(Scroller):
       # offroad: immediately scroll to home, but don't pop nav stack (can stay in settings)
       if ui_state.started:
         self._onroad_time_delay = rl.get_time()
-      else:
+      elif self._summary.drive is None and not self._summary.begin():
         self._scroll_to(self._home_layout)
+
+    if self._summary.update(abs(self._onroad_layout.rect.x - self._rect.x) < 1):
+      self._scroll_to(self._home_layout)
 
     # FIXME: these two pops can interrupt user interacting in the settings
     if self._onroad_time_delay is not None and rl.get_time() - self._onroad_time_delay >= ONROAD_DELAY:

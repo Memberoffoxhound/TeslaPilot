@@ -7,6 +7,7 @@ from openpilot.selfdrive.ui.mici.layouts.settings.device.device_layout import De
 from openpilot.selfdrive.ui.mici.layouts.settings.developer import DeveloperLayoutMici
 from openpilot.selfdrive.ui.mici.layouts.settings.software import SoftwareLayoutMici
 from openpilot.selfdrive.ui.mici.layouts.settings.firehose import FirehoseLayout
+from openpilot.selfdrive.ui.mici.layouts.settings.stats import StatsLayoutMici
 from openpilot.selfdrive.ui.mici.layouts.settings.models import ModelsLayoutMici
 from openpilot.system.ui.lib.application import gui_app, FontWeight
 
@@ -28,6 +29,10 @@ class SettingsLayout(NavScroller):
     theme_panel = ThemeLayoutMici()
     theme_btn = SettingsBigButton("theme", "", gui_app.texture("icons_mici/settings/theme.png", 64, 58))
     theme_btn.set_click_callback(lambda: gui_app.push_widget(theme_panel))
+
+    self.stats_layout = StatsLayoutMici()
+    stats_btn = SettingsBigButton("statistics", "", gui_app.texture("icons_mici/wheel.png", 64, 64))
+    stats_btn.set_click_callback(lambda: gui_app.push_widget(self.stats_layout))
 
     self._models_layout = ModelsLayoutMici()
     models_btn = SettingsBigButton("models", "")
@@ -56,6 +61,7 @@ class SettingsLayout(NavScroller):
     self._scroller.add_widgets([
       driving_btn,
       theme_btn,
+      stats_btn,
       models_btn,
       network_btn,
       self._device_button,

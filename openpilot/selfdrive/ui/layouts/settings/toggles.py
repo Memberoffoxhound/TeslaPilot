@@ -36,6 +36,7 @@ DESCRIPTIONS = {
     "the harness relay stays open and nothing is sent, so Tesla drives untouched. An alert shows for 5 seconds, " +
     "then the screen turns off until Tesla is back on TACC (touch to wake)."
   ),
+  "DriveSummary": tr_noop("Show a summary of the drive when you stop in Park or turn the car off."),
   'RecordFront': tr_noop("Upload data from the cabin camera and help improve the driver monitoring algorithm."),
   "IsMetric": tr_noop("Display speed in km/h instead of mph."),
   "RecordAudio": tr_noop("Record and store microphone audio while driving. The audio will be included in the dashcam video in comma connect."),
@@ -78,6 +79,12 @@ class TogglesLayout(Widget):
         DESCRIPTIONS["TeslaStepAside"],
         "chffr_wheel.png",
         True,
+      ),
+      "DriveSummary": (
+        lambda: tr("Drive Summary"),
+        DESCRIPTIONS["DriveSummary"],
+        "metric.png",
+        False,
       ),
       "AlwaysOnDM": (
         lambda: tr("Always-On Driver Monitoring"),
