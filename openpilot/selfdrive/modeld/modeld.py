@@ -32,7 +32,6 @@ from msgq.visionipc import VisionIpcClient, VisionBuf
 from opendbc.car.car_helpers import get_demo_car_params
 from openpilot.common.swaglog import cloudlog
 from openpilot.common.params import Params
-from openpilot.common.hardware.usb import cable_connected, usb_host_connected
 from openpilot.common.filter_simple import FirstOrderFilter
 from openpilot.common.realtime import config_realtime_process, DT_MDL
 from openpilot.common.transformations.camera import DEVICE_CAMERAS
@@ -43,7 +42,10 @@ from openpilot.selfdrive.controls.lib.drive_helpers import get_accel_from_plan, 
 from openpilot.selfdrive.modeld.parse_model_outputs import Parser
 from openpilot.selfdrive.modeld.fill_model_msg import fill_model_msg, fill_driving_model_data, fill_pose_msg, PublishState
 from openpilot.selfdrive.modeld.constants import ModelConstants, Plan
-from openpilot.selfdrive.modeld.helpers import MODELS_DIR, chestnut_present, chestnut_compiled, modeld_pkl_path, load_oob, wait_for_chestnut
+from openpilot.selfdrive import jetlink_adapter
+from openpilot.selfdrive.modeld.helpers import (MODELS_DIR, big_model_file, chestnut_present, chestnut_compiled, is_plain, modeld_pkl_path, load_oob,
+                                               wait_for_chestnut)
+from openpilot.selfdrive.modeld import plain_jit
 
 SEND_RAW_PRED = os.getenv('SEND_RAW_PRED')
 
@@ -151,16 +153,19 @@ def compile_copy(tensor: Tensor) -> Callable[[], Tensor]:
 class ModelState:
   prev_desire: np.ndarray  # for tracking the rising edge of the pulse
 
-  def __init__(self, cam_w: int, cam_h: int, chestnut: bool):
-    jits = load_oob(modeld_pkl_path(chestnut), chestnut)
+  def __init__(self, cam_w: int, cam_h: int, chestnut: bool, pkl=None):
+    pkl = pkl or modeld_pkl_path(chestnut)
+    jits = load_oob(pkl, chestnut)
     self.model_device = jits['input_specs']['new_img'][2]
     self.input_shapes = {name: (shape, np.dtype(dtype)) for name, (shape, dtype, _) in jits['input_specs'].items()}
     self.state_pairs = {name: f'next_{name}' for name in self.input_shapes if f'next_{name}' in jits['metadata']['output_shapes']}
     self.vision_input_names = ('img', 'big_img')
-    self.output_slices = pickle.loads(base64.b64decode(jits['metadata']['metadata']['output_slices']))
+    self.output_slices = plain_jit.load_metadata(base64.b64decode(jits['metadata']['metadata']['output_slices']))
 
     self.prev_desire = np.zeros(ModelConstants.DESIRE_LEN, dtype=np.float32)
     self.chestnut = chestnut
+    # read by jetlink's joining model at a swap
+    self.lat_delay = 0.0
 
     stride, y_height, uv_height, _ = get_nv12_info(cam_w, cam_h)
     self.frame_copy_size = stride * (y_height + uv_height)
@@ -169,7 +174,8 @@ class ModelState:
       self.run_warp = pickle.load(f)['run']
     self.run_warp.captured._linear = lower_and_compile(self.run_warp.captured._linear)
     self.run_model = jits['run']
-    self.run_model.captured._linear = lower_and_compile(self.run_model.captured._linear)
+    if not is_plain(pkl):
+      self.run_model.captured._linear = lower_and_compile(self.run_model.captured._linear)
     self.outputs = {name: Tensor(np.zeros(shape, dtype=dtype), device=device).realize() for name, (shape, dtype, device) in jits['output_specs'].items()}
     for name, next_name in self.state_pairs.items():
       state = self.input_queues[name]
@@ -242,17 +248,34 @@ class ModelState:
     self.prev_desire[:] = 0
 
 
+def chestnut_pkls() -> list:
+  return [p for p in (big_model_file(), modeld_pkl_path(True) if chestnut_compiled() else None) if p is not None]
+
+
+def load_chestnut(cam_w, cam_h, model_state=None):
+  model_state = model_state or ModelState
+  for pkl in chestnut_pkls():
+    try:
+      m = model_state(cam_w, cam_h, True, pkl=pkl)
+      m.warmup()
+      return m
+    except Exception:
+      cloudlog.exception(f"big model load failed: {pkl}")
+  return None
+
+
 def main(demo=False):
   cloudlog.warning("modeld init")
 
-  # a cable is a chestnut on its way, unless a USB host is on it
-  CHESTNUT = chestnut_compiled() and (chestnut_present() or (cable_connected() and not usb_host_connected()))
+  # a cable is a chestnut on its way, unless a USB host or Jetlink is on it
+  CHESTNUT = bool(chestnut_pkls()) and (chestnut_present() or jetlink_adapter.chestnut_cable())
   if CHESTNUT:
     from tinygrad.runtime.ops_amd import AMDDevice
     AMDDevice.wait_timeout_ms = 3000
   params = Params()
   params.put_bool("ChestnutLoading", CHESTNUT)
   params.remove("ChestnutActive")
+  jetlink_adapter.prepare(CHESTNUT)
 
   gc.disable()
 
@@ -290,11 +313,10 @@ def main(demo=False):
       nonlocal big_model
       try:
         wait_for_chestnut()
-        m = ModelState(cam_w, cam_h, True)
-        m.warmup()
-        big_model = m
       except Exception:
         cloudlog.exception("big model load failed")
+        return
+      big_model = load_chestnut(cam_w, cam_h)
     loader = threading.Thread(target=load_big, daemon=True)
     loader.start()
     loader.join(BIG_MODEL_TIMEOUT)
@@ -310,6 +332,8 @@ def main(demo=False):
   small_model = ModelState(cam_w, cam_h, False) if model is None or CHESTNUT else None
   if model is None:
     model = small_model
+  # the small model drives until jetlink's large model joins
+  model = jetlink_adapter.attach(model, small_model, vipc_client_main.width, vipc_client_main.height)
   assert model is not None
   params.put_bool("ChestnutLoading", False)
   cloudlog.warning(f"models loaded in {time.monotonic() - st:.1f}s, modeld starting")
@@ -430,6 +454,8 @@ def main(demo=False):
       'action_t': np.array([lat_action_t, long_action_t], dtype=np.float32),
     }
 
+    model.lat_delay = lat_delay
+    model.frame_drop_ratio = frame_drop_ratio
     mt1 = time.perf_counter()
     try:
       send_chestnut = (chestnut_state is not None and
@@ -449,6 +475,8 @@ def main(demo=False):
       model_output = None
     mt2 = time.perf_counter()
     model_execution_time = mt2 - mt1
+    if jetlink_adapter.handed_over(model):
+      run_count, frame_drop_ratio = 0, 0.
 
     if model_output is not None:
       modelv2_send = messaging.new_message('modelV2')

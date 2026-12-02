@@ -3,6 +3,7 @@ import time
 from pathlib import Path
 
 from openpilot.common.hardware import AGNOS
+from openpilot.common.lfs_pointer import is_lfs_pointer
 from openpilot.common.hardware.usb import CHESTNUT_USB_PRODUCT, USB_DEVICES_PATH, is_chestnut_usb_id
 
 MODELS_DIR = Path(__file__).resolve().parent / 'models'
@@ -12,10 +13,22 @@ def modeld_pkl_path(chestnut: bool):
   prefix = 'big_' if chestnut else ''
   return MODELS_DIR / f'{prefix}driving_tinygrad.pkl'
 
+PLAIN_MAGIC = b'SPTGPLN1'
+
+def is_plain(path) -> bool:
+  try:
+    with open(path, 'rb') as f:
+      return f.read(len(PLAIN_MAGIC)) == PLAIN_MAGIC
+  except OSError:
+    return False
+
 def load_oob(path, chestnut=False):
   from tinygrad import Context
   device = 'USB+AMD:LLVM' if chestnut else 'QCOM' if AGNOS else 'METAL' if sys.platform == 'darwin' else 'CPU:LLVM'
   with Context(DEV=device):
+    if is_plain(path):
+      from openpilot.selfdrive.modeld.plain_jit import load_model
+      return load_model(str(path))
     from tinygrad_repo.examples.openpilot.helpers import load_pickle
     return load_pickle(path, out_of_band=True)
 
@@ -40,6 +53,17 @@ def wait_for_chestnut(timeout: float = 10.) -> None:
 
 def chestnut_compiled() -> bool:
   path = modeld_pkl_path(chestnut=True)
-  # the big model is only built for releases, in a dev checkout it's a git LFS pointer
-  return path.is_file() and path.stat().st_size > 1024 and all(
-    (MODELS_DIR / f'big_driving_warp_{size}_tinygrad.pkl').is_file() for size in ('1344x760', '1928x1208'))
+  warps = [MODELS_DIR / f'big_driving_warp_{size}_tinygrad.pkl' for size in ('1344x760', '1928x1208')]
+  return all(p.is_file() and not is_lfs_pointer(p) for p in (path, *warps))
+
+def big_model_file() -> str | None:
+  try:
+    from openpilot.sunnypilot.models.helpers import big_model_file as active_file
+    path = active_file()
+  except Exception:
+    return None
+  return path if path and Path(path).is_file() and not is_lfs_pointer(Path(path)) else None
+
+
+def chestnut_model_ready() -> bool:
+  return big_model_file() is not None or chestnut_compiled()
