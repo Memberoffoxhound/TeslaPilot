@@ -13,9 +13,11 @@ from openpilot.selfdrive.ui.lib.prime_state import PrimeState
 from openpilot.selfdrive.ui.lib.notifications import Notifications
 from openpilot.system.ui.lib.application import gui_app
 from openpilot.common.hardware import HARDWARE, PC
-from openpilot.common.hardware.usb import cable_connected, get_usb_state, is_chestnut_usb_id, usb_host_connected
-from openpilot.selfdrive.modeld.helpers import chestnut_compiled
+from openpilot.common.hardware.usb import cable_connected, get_usb_state, is_chestnut_usb_id
+from openpilot.selfdrive.modeld.helpers import chestnut_model_ready
+from openpilot.selfdrive.ui import accel_progress
 from openpilot.selfdrive.car import tesla_step_aside
+from openpilot.selfdrive import jetlink_adapter
 from openpilot.selfdrive.selfdrived.alertmanager import OFFROAD_ALERTS
 
 BACKLIGHT_OFFROAD = 65 if HARDWARE.get_device_type() == "mici" else 50
@@ -23,6 +25,8 @@ BACKLIGHT_MIN = 30  # the lowest backlight the display shows properly
 # auto brightness goes below the backlight's floor by dimming the UI, down to 40% black
 BRIGHTNESS_MIN = BACKLIGHT_MIN * 0.6 if HARDWARE.get_device_type() == "mici" else BACKLIGHT_MIN
 PARAM_UPDATE_TIME = 1 / 5.0
+# fetching or not yet fetched: not ready, not failed
+CHESTNUT_MODEL_ALERTS = ("Offroad_ChestnutModelDownloading", "Offroad_ChestnutModelMissing")
 
 
 class UIStatus(Enum):
@@ -38,6 +42,8 @@ class ChestnutState(Enum):
   LOADING = "loading"
   ACTIVE = "active"
   FAILED = "failed"
+  # jetlink only: loaded and waiting for a window to switch
+  WAITING = "waiting"
 
 
 class UIState:
@@ -77,6 +83,7 @@ class UIState:
         "vehicleParameters",
         "testJoystick",
         "rawAudioData",
+        "modelManagerSP",
       ]
     )
 
@@ -98,7 +105,8 @@ class UIState:
     self.navigation_enabled: bool = self.params.get_bool("NavigationEnabled")
     self.nav_destination_set: bool = self.params.get("NavDestination") is not None
     self.chestnut_present: bool = False
-    self.chestnut_compiled: bool = chestnut_compiled()
+    self.chestnut_compiled: bool = chestnut_model_ready()
+    self.chestnut_download: float | None = None
     self.chestnut_active: bool | None = None
     self.chestnut_loading: bool = False
     self.chestnut_alert: bool = False
@@ -107,6 +115,10 @@ class UIState:
     self.usb_disconnected_ts: float | None = None
     self.usb_unknown: bool = False
     self.chestnut_state = ChestnutState.DISCONNECTED
+    self.accel_progress: tuple[str, float | None] | None = None
+    # jetlink's status snapshot, None with a chestnut fitted
+    self.jetlink = None
+    self._accelerator_state_name: str = 'none'
     self.started: bool = False
     self.ignition: bool = False
     self.recording_audio: bool = False
@@ -144,6 +156,10 @@ class UIState:
 
   def is_offroad(self) -> bool:
     return not self.started
+
+  @property
+  def started_frame(self) -> int:
+    return self._started_frame
 
   def received_since_started(self, service: str) -> bool:
     return self.sm.recv_frame[service] > self._started_frame
@@ -188,6 +204,12 @@ class UIState:
     elif not self.sm.alive["wideRoadCameraState"] or not self.sm.valid["wideRoadCameraState"]:
       self.light_sensor = -1
 
+    if self.sm.updated["modelManagerSP"]:
+      self.chestnut_download = accel_progress.chestnut_download(self.sm["modelManagerSP"])
+      self.chestnut_compiled = chestnut_model_ready()
+    elif not self.sm.alive["modelManagerSP"]:
+      self.chestnut_download = None
+
     # Update started state
     self.started = self.sm["deviceState"].started and self.ignition
 
@@ -219,16 +241,56 @@ class UIState:
       if self.started:
         self._started_frame = self.sm.frame
         self.started_time = time.monotonic()
-        self.chestnut_present = self.sm["deviceState"].chestnutPresent or (self.chestnut_compiled and self.usb_connected and not usb_host_connected())
+        present = self.sm["deviceState"].chestnutPresent
+        if present != self.chestnut_present:
+          self.chestnut_compiled = chestnut_model_ready()
+        self.chestnut_present = present
 
       for callback in self._offroad_transition_callbacks:
         callback()
 
       self._started_prev = self.started
 
+  @property
+  def jetlink_view(self):
+    return self.jetlink if self.jetlink is not None and self.jetlink.shown else None
+
+  def _jetlink_state(self, view) -> 'ChestnutState':
+    model_seen = self.sm.recv_frame["modelV2"] > self.started_frame
+    running_big = self.sm.alive["modelV2"] and self.sm["modelV2"].big
+    try:
+      return ChestnutState(view.icon(self.started, model_seen, running_big, self._accelerator_state_name))
+    except Exception:
+      return ChestnutState.DISCONNECTED
+
+  def _update_jetlink(self) -> None:
+    # status() has shown=False with the link off, so Models still offers it
+    try:
+      self.jetlink = None if self.sm['deviceState'].chestnutPresent else jetlink_adapter.status()
+      runtime = jetlink_adapter.runtime() if self.jetlink is not None else None
+      self._accelerator_state_name = getattr(runtime, 'state', None) or 'none'
+    except Exception:
+      self.jetlink, self._accelerator_state_name = None, 'none'
+
+  def _update_accel_progress(self) -> None:
+    try:
+      if not (self.chestnut_present or getattr(self.jetlink, 'present', False)):
+        self.accel_progress = None
+        return
+      mode = 'chestnut' if self.chestnut_present else 'jetlink'
+      self.accel_progress = accel_progress.provisioning(mode, self.chestnut_download, getattr(self.jetlink, 'progress', None))
+    except Exception:
+      self.accel_progress = None
+
   def _update_chestnut_state(self) -> None:
+    if (view := self.jetlink_view) is not None:
+      self.chestnut_state = self._jetlink_state(view)
+      return
+
     detected = self.sm["deviceState"].chestnutPresent
     if not self.started:
+      if detected != self.chestnut_present:
+        self.chestnut_compiled = chestnut_model_ready()
       self.chestnut_present = detected
       self.chestnut_state = (ChestnutState.FAILED if self.chestnut_alert else
                              ChestnutState.READY if detected and self.chestnut_compiled else
@@ -271,7 +333,13 @@ class UIState:
     self.nav_destination_set = self.params.get("NavDestination") is not None
     self.chestnut_active = self.params.get("ChestnutActive")
     self.chestnut_loading = self.params.get_bool("ChestnutLoading")
-    self.chestnut_alert = any(self.params.get(k) is not None for k, a in OFFROAD_ALERTS.items() if k.startswith("Offroad_Chestnut") and a["severity"] >= 0)
+    self.chestnut_alert = any(self.params.get(k) is not None for k, a in OFFROAD_ALERTS.items()
+                              if k.startswith("Offroad_Chestnut") and a["severity"] >= 0 and k not in CHESTNUT_MODEL_ALERTS)
+    self._update_jetlink()
+    self._update_accel_progress()
+    # the Jetson configures the gadget well after a cold boot
+    if (view := self.jetlink_view) is not None and view.present and self.usb_unknown:
+      self.usb_unknown = False
     now = time.monotonic()
     if cable_connected():
       self.usb_disconnected_ts = None
@@ -280,7 +348,9 @@ class UIState:
         self.usb_connected_ts = now
         self.usb_unknown = False
       elif self.usb_connected_ts is not None and now - self.usb_connected_ts > 10.:
-        self.usb_unknown = not any(is_chestnut_usb_id(d["vendorId"], d["productId"], True) for d in get_usb_state())
+        # the comma is the gadget for an off-board accelerator and enumerates nothing
+        self.usb_unknown = not (self.jetlink_view is not None or
+                                any(is_chestnut_usb_id(d["vendorId"], d["productId"], True) for d in get_usb_state()))
         self.usb_connected_ts = None
     elif self.usb_connected:
       if self.usb_disconnected_ts is None:
