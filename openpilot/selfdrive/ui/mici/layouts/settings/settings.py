@@ -1,7 +1,7 @@
 from openpilot.common.params import Params
 from openpilot.system.ui.widgets.scroller import NavScroller
 from openpilot.selfdrive.ui.mici.widgets.button import BigButton
-from openpilot.selfdrive.ui.mici.layouts.settings.driving import DrivingLayoutMici
+from openpilot.selfdrive.ui.mici.layouts.settings.driving import DrivingLayoutMici, ThemeLayoutMici
 from openpilot.selfdrive.ui.mici.layouts.settings.network.network_layout import NetworkLayoutMici
 from openpilot.selfdrive.ui.mici.layouts.settings.device.device_layout import DeviceLayoutMici
 from openpilot.selfdrive.ui.mici.layouts.settings.developer import DeveloperLayoutMici
@@ -24,6 +24,10 @@ class SettingsLayout(NavScroller):
     driving_panel = DrivingLayoutMici()
     driving_btn = SettingsBigButton("driving", "", gui_app.texture("icons_mici/wheel.png", 64, 64))
     driving_btn.set_click_callback(lambda: gui_app.push_widget(driving_panel))
+
+    theme_panel = ThemeLayoutMici()
+    theme_btn = SettingsBigButton("theme", "", gui_app.texture("icons_mici/settings/theme.png", 64, 58))
+    theme_btn.set_click_callback(lambda: gui_app.push_widget(theme_panel))
 
     self._models_layout = ModelsLayoutMici()
     models_btn = SettingsBigButton("models", "")
@@ -51,6 +55,7 @@ class SettingsLayout(NavScroller):
 
     self._scroller.add_widgets([
       driving_btn,
+      theme_btn,
       models_btn,
       network_btn,
       self._device_button,

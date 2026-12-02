@@ -14,6 +14,7 @@ from openpilot.selfdrive.ui.mici.onroad.model_renderer import ModelRenderer
 from openpilot.selfdrive.ui.mici.onroad.navigation import NavigationPanel, PANEL_WIDTH
 from openpilot.selfdrive.ui.mici.onroad.confidence_ball import ConfidenceBall
 from openpilot.selfdrive.ui.mici.onroad.cameraview import CameraView
+from openpilot.selfdrive.ui.layouts.settings.common import custom_onroad_ui, compass_size, COMPASS_LARGE
 from openpilot.system.ui.lib.application import FontWeight, gui_app, MousePos, MouseEvent, TextAlignment, TextAlignmentVertical
 from openpilot.system.ui.widgets.label import UnifiedLabel
 from openpilot.system.ui.widgets import Widget
@@ -42,6 +43,7 @@ ROAD_CAM_MIN_SPEED = 10.0  # m/s (22 mph)
 
 CAM_Y_OFFSET = 20
 LEFT_COLUMN_WIDTH = 92
+LONG_RECT_W, LONG_RECT_BOTTOM, LONG_MARGIN = 64, 168, 10  # personality bars end 10 px above the video bottom
 
 
 class BookmarkIcon(Widget):
@@ -224,6 +226,7 @@ class AugmentedRoadView(CameraView):
     if not ui_state.started:
       rl.draw_rectangle_rec(self.rect, rl.BLACK)
       self._render_offroad_text(rl.Rectangle(self.rect.x + SIDE_PANEL_WIDTH, self.rect.y, self.rect.width - SIDE_PANEL_WIDTH, self.rect.height))
+      self._hud_renderer.set_navigation_shown(False)
       self._hud_renderer.set_wheel_critical_icon(False)
       self._driver_state_renderer.set_warning(False)
       self._render_left_panel(False)
@@ -273,11 +276,24 @@ class AugmentedRoadView(CameraView):
                                                              alert_to_render.visual_alert == VisualAlert.steerRequired)
     self._hud_renderer.set_wheel_critical_icon(warning and event not in DM_ALERTS)
     self._driver_state_renderer.set_warning(warning and event in DM_ALERTS and (ui_state.status != UIStatus.DISENGAGED or ui_state.always_on_dm))
-    self._alert_renderer.render(self._content_rect)
-    self._hud_renderer.render(self._content_rect)
-
+    # ball under the hud and alerts
     self._confidence_ball.set_hidden(show_navigation or (alert_to_render is not None and not not_animating_out))
+    self._confidence_ball.set_left(custom_onroad_ui(), self._hud_renderer.set_speed_alpha())
     self._confidence_ball.render(self._content_rect)
+    self._hud_renderer.set_navigation_shown(show_navigation)
+    # with the small compass the personality moves to the video's bottom right, under alerts, and shares it with the gpu icon
+    small_compass = custom_onroad_ui() and (show_navigation or compass_size() != COMPASS_LARGE)
+    if small_compass and not show_navigation:
+      self._hud_renderer.set_slot_partner(self._long_indicator.shown, self._long_indicator.highlighting)
+    self._long_indicator.set_has_lead(ui_state.started and self._model_renderer.has_lead)
+    self._hud_renderer.render(self._content_rect)
+    if small_compass and not show_navigation:
+      c = self._content_rect
+      self._long_indicator.set_should_draw(alert_to_render is None and not self._hud_renderer.slot_busy())
+      self._long_indicator.render(rl.Rectangle(c.x + c.width - LONG_MARGIN - LONG_RECT_W, c.y + c.height - LONG_RECT_BOTTOM, LONG_RECT_W, c.height))
+    elif show_navigation:
+      self._long_indicator.set_should_draw(False)
+    self._alert_renderer.render(self._content_rect)
 
     # Draw fake rounded border
     rl.draw_rectangle_rounded_lines_ex(self._content_rect, 0.2 * 1.02, 10, 50, rl.BLACK)
@@ -321,9 +337,13 @@ class AugmentedRoadView(CameraView):
     dm_size = self._driver_state_renderer.rect.width
     self._driver_state_renderer.set_position(left_rect.x + (left_rect.width - dm_size) / 2, left_rect.y + 36 - dm_size / 2)
     self._driver_state_renderer.render()
-    self._long_indicator.set_should_draw(not show_navigation or not self._hud_renderer.drawing_top_icons())
-    self._long_indicator.set_has_lead(ui_state.started and self._model_renderer.has_lead)
-    self._long_indicator.render(left_rect)
+    top_ok = not show_navigation or not self._hud_renderer.drawing_top_icons()
+    # with navigation the custom UI draws its compass pill from HudRenderer.render()
+    if custom_onroad_ui() and not show_navigation and compass_size() != COMPASS_LARGE:
+      self._hud_renderer.render_small_compass(left_rect, top_ok)
+    elif not (custom_onroad_ui() and show_navigation):
+      self._long_indicator.set_should_draw(top_ok)
+      self._long_indicator.render(left_rect)
     self._hud_renderer.render_steering_wheel(left_rect)
 
   def close(self):

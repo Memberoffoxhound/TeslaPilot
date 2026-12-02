@@ -3,10 +3,11 @@ from collections.abc import Callable
 from openpilot.cereal import log
 
 from openpilot.system.ui.widgets.scroller import NavScroller
-from openpilot.selfdrive.ui.mici.widgets.button import BigParamControl, BigMultiParamToggle, BigToggle
+from openpilot.selfdrive.ui.mici.widgets.button import BigParamControl, BigMultiParamToggle, BigToggle, BigButton
 from openpilot.selfdrive.ui.mici.widgets.dialog import wire_confirm
-from openpilot.system.ui.lib.application import gui_app
-from openpilot.selfdrive.ui.layouts.settings.common import ALC_CARDS, restart_needed_callback
+from openpilot.system.ui.lib.application import gui_app, MousePos
+from openpilot.selfdrive.ui.layouts.settings.common import (ALC_CARDS, lane_color_label, next_lane_color, onroad_ui_label, next_onroad_ui,
+                                                            compass_size_label, next_compass_size, restart_needed_callback)
 from openpilot.selfdrive.ui.ui_state import ui_state
 from openpilot.selfdrive.car import tesla_step_aside
 from openpilot.selfdrive.ui.mici.layouts.settings.initial_cruise_speed import InitialCruiseSpeedButton
@@ -18,6 +19,40 @@ class AutoLaneChangeConfirmPage(NavScroller):
   def __init__(self, on_confirm: Callable[[], None]):
     super().__init__()
     wire_confirm(self, "enabling\nauto lane change", ALC_CARDS, on_confirm)
+
+
+class _ParamCycle(BigButton):
+  def __init__(self, title: str, key: str, label_fn, next_fn):
+    super().__init__(title, "")
+    self._params = ui_state.params
+    self._key = key
+    self._label_fn = label_fn
+    self._next_fn = next_fn
+    self.refresh()
+
+  def refresh(self):
+    value = self._label_fn(self._params)
+    if value != self.value:
+      self.set_value(value)
+
+  def show_event(self):
+    super().show_event()
+    self.refresh()
+
+  def _handle_mouse_release(self, mouse_pos: MousePos):
+    super()._handle_mouse_release(mouse_pos)
+    self._params.put(self._key, self._next_fn(self._params), block=True)
+    self.refresh()
+
+
+class ThemeLayoutMici(NavScroller):
+  def __init__(self):
+    super().__init__()
+    self._scroller.add_widgets([
+      _ParamCycle("onroad UI", "CustomOnroadUi", onroad_ui_label, next_onroad_ui),
+      _ParamCycle("compass size", "CompassSize", compass_size_label, next_compass_size),
+      _ParamCycle("theme", "LaneColor", lane_color_label, next_lane_color),
+    ])
 
 
 class DrivingLayoutMici(NavScroller):

@@ -1,6 +1,7 @@
 import numpy as np
 import raylib_nb as rl
 from openpilot.selfdrive.ui.ui_state import ui_state, UIStatus
+from openpilot.selfdrive.ui.layouts.settings.common import tesla_theme, THEME_TESLA_RGB
 from openpilot.selfdrive.ui.mici.onroad.status import StatusFade
 from openpilot.system.ui.widgets import Widget
 from openpilot.system.ui.lib.application import gui_app
@@ -35,9 +36,15 @@ class ConfidenceBall(Widget):
     self._alpha_filter = FirstOrderFilter(1.0, 0.05, 1 / gui_app.target_fps)
     self._status = StatusFade(0.1)
     self._hidden = False
+    self._left = False
+    self._occlusion = 0.0
 
   def set_hidden(self, hidden: bool):
     self._hidden = hidden
+
+  def set_left(self, left: bool, occlusion: float = 0.0):
+    # on the left it sits under the set speed, so fade with it
+    self._left, self._occlusion = left, occlusion if left else 0.0
 
   def _update_state(self):
     # rests at the bottom while disengaged
@@ -46,20 +53,23 @@ class ConfidenceBall(Widget):
                                    (1 - max(predictions.brakeDisengageProbs or [1])) * (1 - max(predictions.steerOverrideProbs or [1])))
 
   def _render(self, _):
-    alpha = self._alpha_filter.update(0.0 if self._hidden else 1.0)
+    alpha = self._alpha_filter.update(0.0 if self._hidden else 1.0) * (1 - self._occlusion)
     if alpha < 1e-2:
       return
 
-    # drawn over the right edge of the camera view
+    # drawn over the left or right edge of the camera view
     status_dot_radius = 16
     margin = 10
-    dot_x = self._rect.x + self._rect.width - margin - status_dot_radius
-    dot_height = (1 - self._confidence_filter.x) * (self._rect.height - 2 * (status_dot_radius + margin)) + status_dot_radius + margin
+    dot_x = self._rect.x + margin + status_dot_radius if self._left else self._rect.x + self._rect.width - margin - status_dot_radius
+    # rests at the bottom while disengaged. the color still comes from the confidence, so it doesn't pass through the low zones
+    height = self._confidence_filter.x * (1 - self._status.weight(UIStatus.DISENGAGED))
+    dot_height = (1 - height) * (self._rect.height - 2 * (status_dot_radius + margin)) + status_dot_radius + margin
     dot_height = self._rect.y + dot_height
 
     # confidence zones while engaged, top and bottom gradient colors
     if self._confidence_filter.x > 0.5:
-      engaged = (rl.Color(0, 255, 204, 255), rl.Color(0, 255, 38, 255))
+      engaged = ((rl.Color(90, 168, 245, 255), rl.Color(*THEME_TESLA_RGB, 255)) if tesla_theme() else
+                 (rl.Color(0, 255, 204, 255), rl.Color(0, 255, 38, 255)))
     elif self._confidence_filter.x > 0.2:
       engaged = (rl.Color(255, 200, 0, 255), rl.Color(255, 115, 0, 255))
     else:

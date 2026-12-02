@@ -5,6 +5,7 @@ from openpilot.common.filter_simple import FirstOrderFilter
 from openpilot.selfdrive.controls.radard import RADAR_TO_CAMERA
 from openpilot.selfdrive.locationd.calibrationd import HEIGHT_INIT
 from openpilot.selfdrive.ui.ui_state import ui_state, UIStatus
+from openpilot.selfdrive.ui.layouts.settings.common import tesla_theme, THEME_TESLA_RGB
 from openpilot.selfdrive.ui.mici.onroad import blend_colors
 from openpilot.selfdrive.ui.mici.onroad.status import StatusFade
 from openpilot.selfdrive.ui.onroad.model_renderer import ModelRenderer as BaseModelRenderer, CLIP_MARGIN, MAX_DRAW_DISTANCE, STOCK_PATH_GRADIENT
@@ -25,6 +26,7 @@ LANE_LINE_COLORS = {
   UIStatus.OVERRIDE: rl.Color(255, 255, 255, 255),
   UIStatus.ENGAGED: rl.Color(0, 255, 64, 255),
 }
+TESLA_LANE_BLUE = rl.Color(*THEME_TESLA_RGB, 255)
 
 
 def _faded(gradient: Gradient, alpha: float) -> Gradient:
@@ -218,7 +220,8 @@ class ModelRenderer(BaseModelRenderer):
   def _get_ll_color(self, prob: float, adjacent: bool, left: bool):
     alpha = np.clip(prob, 0.0, 0.7) * self._visible
     if adjacent:
-      _base_color = self._status.color(LANE_LINE_COLORS)
+      engaged = TESLA_LANE_BLUE if tesla_theme() else LANE_LINE_COLORS[UIStatus.ENGAGED]
+      _base_color = self._status.color({**LANE_LINE_COLORS, UIStatus.ENGAGED: engaged})
       color = rl.Color(_base_color.r, _base_color.g, _base_color.b, int(alpha * 255))
 
       # turn adjacent lls orange if torque is high

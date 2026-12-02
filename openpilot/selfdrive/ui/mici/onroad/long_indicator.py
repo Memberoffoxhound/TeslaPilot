@@ -7,6 +7,8 @@ from openpilot.selfdrive.ui.ui_state import ui_state, UIStatus
 from openpilot.system.ui.lib.application import gui_app
 from openpilot.system.ui.widgets import Widget
 
+HIGHLIGHT_TIME = 2.5  # seconds
+
 
 class LongIndicator(Widget):
   def __init__(self):
@@ -17,6 +19,8 @@ class LongIndicator(Widget):
     self._alpha_filter = FirstOrderFilter(np.zeros(2), 0.05, 1 / gui_app.target_fps)
     self._status = StatusFade(0.1)
     self._txt_speed_dial = self._texture('speed_dial', 56, 48)
+    self._personality: int | None = None
+    self._personality_changed_time = -HIGHLIGHT_TIME
     self._should_draw = self._has_lead = False
 
   @staticmethod
@@ -29,6 +33,14 @@ class LongIndicator(Widget):
   def set_has_lead(self, has_lead: bool):
     self._has_lead = has_lead
 
+  @property
+  def shown(self) -> float:
+    return float(np.max(self._alpha_filter.x))
+
+  @property
+  def highlighting(self) -> bool:
+    return rl.get_time() - self._personality_changed_time < HIGHLIGHT_TIME
+
   def _render(self, rect: rl.Rectangle) -> None:
     long = ui_state.has_longitudinal_control
     dial_alpha, icons_alpha = self._alpha_filter.update(np.array([not long, long]) * self._should_draw).tolist()
@@ -37,7 +49,13 @@ class LongIndicator(Widget):
     self._draw_centered(self._txt_speed_dial, dial_rect, 120, (0.9 - (0.9 - DIMMED_ICON_ALPHA) * disengaged) * dial_alpha)
 
     live = ui_state.started and ui_state.received_since_started('selfdriveState')
+    now = rl.get_time()
     personality = ui_state.sm['selfdriveState'].personality.raw if live else ui_state.personality_param
+    if self._personality is not None and personality != self._personality:
+      self._personality_changed_time = now
+    self._personality = personality
+    if not self._should_draw and now - self._personality_changed_time < HIGHLIGHT_TIME:
+      self._personality_changed_time = now
     lit_alpha = 0.9 + (0.63 - 0.9) * disengaged
     for i, ((txt, y), f) in enumerate(zip(self._icons, self._lit_filters, strict=True)):
       lit = f.update(self._has_lead if i == 0 else i <= personality + 1)
