@@ -13,6 +13,7 @@ from collections import defaultdict
 from pathlib import Path
 
 from openpilot.common.basedir import BASEDIR
+from openpilot.common.lfs_pointer import BIG_MODEL
 from openpilot.common.params import Params
 from openpilot.common.time_helpers import system_time_valid
 from openpilot.common.markdown import parse_markdown
@@ -171,6 +172,9 @@ def init_overlay() -> None:
   git_diff = run(["git", "diff", "--submodule=diff"], OVERLAY_MERGED)
   params.put("GitDiff", git_diff, block=True)
   cloudlog.info(f"git diff output:\n{git_diff}")
+
+
+LFS_EXCLUDE = ["--exclude", BIG_MODEL]
 
 
 def finalize_update() -> None:
@@ -403,7 +407,7 @@ class Updater:
     # Only checkouts with LFS files need a client, so release updates don't depend on git-lfs
     if run(["git", "ls-files", ":(attr:filter=lfs)"], OVERLAY_MERGED):
       lfs = os.path.join(OVERLAY_MERGED, "tools/lfs.sh")
-      run([lfs, "pull"] if os.path.isfile(lfs) else ["git", "lfs", "pull"], OVERLAY_MERGED)
+      run([lfs, "pull", *LFS_EXCLUDE] if os.path.isfile(lfs) else ["git", "lfs", "pull", *LFS_EXCLUDE], OVERLAY_MERGED)
 
     # TODO: show agnos download progress
     if AGNOS:
