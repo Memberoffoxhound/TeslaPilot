@@ -11,6 +11,7 @@ HEAD = textwrap.dedent('''
   import json, sys, types
   from enum import Enum
   from types import SimpleNamespace
+  from openpilot.cereal import log, messaging
 
   class UIStatus(Enum):
     DISENGAGED = "disengaged"
@@ -18,7 +19,9 @@ HEAD = textwrap.dedent('''
     OVERRIDE = "override"
   class CS(Enum):
     DISCONNECTED, UNCOMPILED, READY, LOADING, ACTIVE, FAILED, WAITING = range(7)
-  ss = SimpleNamespace(enabled=True, personality=SimpleNamespace(raw=1), alertSize=0)
+  _ss_msg = messaging.new_message('selfdriveState')
+  _ss_msg.selfdriveState.personality = log.LongitudinalPersonality.standard
+  ss = SimpleNamespace(enabled=True, personality=_ss_msg.selfdriveState.personality, alertSize=0)
   car = SimpleNamespace(vCruiseCluster=105, vEgoCluster=29.0, vEgo=29.0, steeringAngleDeg=0.0)
   class SM(dict):
     frame, recv_frame, alive = 1, {"carState": 10, "selfdriveState": 10}, {"longitudinalPlan": False}

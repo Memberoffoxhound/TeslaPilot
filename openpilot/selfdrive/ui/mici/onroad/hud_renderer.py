@@ -534,13 +534,19 @@ class HudRenderer(Widget):
     self._set_speed_alpha = max(alpha, personality_alpha)
 
     if personality_alpha > 1e-2:
+      w = max(measure_text_cached(self._font_bold, tr(self._personality), FONT_SIZES.personality).x,
+              measure_text_cached(self._font_semi_bold, tr("driving personality"), FONT_SIZES.max_speed).x)
+      right = int(max(rect.x + 207, rect.x + 17 + w) if alpha >= 1e-2 else rect.x + 17 + w)
+      self._max_bbox = [int(rect.x + 22), int(rect.y + 20), right, int(rect.y + 143)]
       _draw_text(self._font_bold, tr(self._personality), rl.Vector2(rect.x + 17, rect.y + 6), FONT_SIZES.personality, personality_alpha)
       _draw_text(self._font_semi_bold, tr("driving personality"), rl.Vector2(rect.x + 17, rect.y + 88), FONT_SIZES.max_speed, personality_alpha)
-    if alpha < 1e-2:
+    elif alpha >= 1e-2:
+      # tight 3-digit MAX chrome on mici (shadow + numerals); 1-2 digit is narrower but still overlaps the left-end wheel
+      self._max_bbox = [int(rect.x + 22), int(rect.y + 20), int(rect.x + 207), int(rect.y + 143)]
+    else:
       self._max_bbox = None
+    if alpha < 1e-2:
       return
-    # tight 3-digit MAX chrome on mici (shadow + numerals); 1-2 digit is narrower but still overlaps the left-end wheel
-    self._max_bbox = [int(rect.x + 22), int(rect.y + 20), int(rect.x + 207), int(rect.y + 143)]
 
     x = rect.x
     y = rect.y

@@ -44,7 +44,8 @@ SLOT = textwrap.dedent('''
   out["failed_3_5"], out["failed_4_6"] = adv(3.5), adv(1.1)
   adv(0.01, chestnut_state=CS.ACTIVE)
   adv(1.0)
-  ss.personality = SimpleNamespace(raw=2)
+  _ss_msg.selfdriveState.personality = log.LongitudinalPersonality.relaxed
+  ss.personality = _ss_msg.selfdriveState.personality
   out["pers_change"] = adv(2 / gui_app.target_fps)
   out["pers_0_5"], out["pers_2"], out["resume_3_5"], out["resume_6"] = adv(0.5), adv(1.5), adv(1.5), adv(2.5)
   adv(0.01, top=False, chestnut_state=CS.READY, accel_progress=("download", 0.1))
