@@ -4,7 +4,7 @@
 #   check.sh check BASE ALLOWLIST PATH...   fail on any unlisted change
 #   check.sh print BASE PATH...             print the allowlist for the current HEAD
 set -euo pipefail
-if [ $# -lt 2 ]; then
+if [ $# -lt 2 ] || { [ "$1" = check ] && [ $# -lt 3 ]; }; then
   echo "usage: $0 check BASE ALLOWLIST PATH..."
   echo "       $0 print BASE PATH..."
   exit 1
