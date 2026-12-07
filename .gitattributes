@@ -1,18 +1,30 @@
-* text=auto
+* text=auto eol=lf
 
 # to move existing files into LFS:
 # git add --renormalize .
 *.onnx filter=lfs diff=lfs merge=lfs -text
+openpilot/selfdrive/modeld/models/big_*_tinygrad.pkl filter=lfs diff=lfs merge=lfs -text
 *.svg filter=lfs diff=lfs merge=lfs -text
 *.png filter=lfs diff=lfs merge=lfs -text
 *.gif filter=lfs diff=lfs merge=lfs -text
 *.ttf filter=lfs diff=lfs merge=lfs -text
 *.otf filter=lfs diff=lfs merge=lfs -text
 *.wav filter=lfs diff=lfs merge=lfs -text
+*.npz filter=lfs diff=lfs merge=lfs -text
 
 openpilot/selfdrive/car/tests/test_models_segs.txt filter=lfs diff=lfs merge=lfs -text
 openpilot/common/hardware/comma/updater filter=lfs diff=lfs merge=lfs -text
 
-# Official 2021 Kia wordmark (KiaBrandLogo, white RGB). Keep as a blob so C4 clones do not need LFS.
-openpilot/selfdrive/assets/icons_mici/kia.png -filter=lfs -diff=lfs -merge=lfs -text
-openpilot/selfdrive/assets/icons_mici/mads.png -filter=lfs -diff=lfs -merge=lfs -text
+# Runtime assets are normal blobs. The updater follows comma in LFS (updated pulls it);
+# the chestnut big model also stays in LFS; launch pulls it in the background.
+# After an upstream merge, run scripts/teslapilot_lfs.py --fix, then without arguments to check.
+*.onnx -filter -diff -merge -text
+*.svg -filter -diff -merge -text
+*.png -filter -diff -merge -text
+*.gif -filter -diff -merge -text
+*.ttf -filter -diff -merge -text
+*.otf -filter -diff -merge -text
+*.npz -filter -diff -merge -text
+*.wav -filter -diff -merge -text
+openpilot/selfdrive/modeld/models/big_driving_warp_*_tinygrad.pkl -filter -diff -merge -text
+openpilot/selfdrive/ui/tripstats/tzgrid.bin binary

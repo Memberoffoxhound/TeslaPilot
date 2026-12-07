@@ -13,7 +13,7 @@ class Paths:
 
   @staticmethod
   def log_root() -> str:
-    if os.environ.get('LOG_ROOT', False):
+    if os.environ.get('LOG_ROOT'):
       return os.environ['LOG_ROOT']
     elif PC:
       return str(Path(Paths.comma_home()) / "media" / "0" / "realdata")
@@ -29,11 +29,11 @@ class Paths:
 
   @staticmethod
   def swaglog_ipc() -> str:
-    return "ipc:///tmp/logmessage" + os.environ.get("OPENPILOT_PREFIX", "")
+    return "/tmp/logmessage" + os.environ.get("OPENPILOT_PREFIX", "")
 
   @staticmethod
   def download_cache_root() -> str:
-    if os.environ.get('COMMA_CACHE', False):
+    if os.environ.get('COMMA_CACHE'):
       return os.environ['COMMA_CACHE'] + "/"
     return DEFAULT_DOWNLOAD_CACHE_ROOT + os.environ.get("OPENPILOT_PREFIX", "") + "/"
 
@@ -56,3 +56,10 @@ class Paths:
     if PC and platform.system() == "Darwin":
       return "/tmp"  # This is not really shared memory on macOS, but it's the closest we can get
     return "/dev/shm"
+
+  @staticmethod
+  def model_root() -> str:
+    if PC:
+      return str(Path(Paths.comma_home()) / "media" / "0" / "models")
+    else:
+      return "/data/media/0/models"

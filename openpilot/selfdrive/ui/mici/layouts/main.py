@@ -1,5 +1,7 @@
-import pyray as rl
+import time
+import raylib_nb as rl
 import openpilot.cereal.messaging as messaging
+from opendbc.car.structs import car
 from openpilot.selfdrive.ui.mici.layouts.home import MiciHomeLayout
 from openpilot.selfdrive.ui.mici.layouts.settings.settings import SettingsLayout
 from openpilot.selfdrive.ui.mici.layouts.offroad_alerts import MiciOffroadAlerts
@@ -9,14 +11,16 @@ from openpilot.selfdrive.ui.mici.layouts.onboarding import OnboardingWindow
 from openpilot.selfdrive.ui.body.layouts.onroad import BodyLayout
 from openpilot.system.ui.widgets import Widget
 from openpilot.system.ui.widgets.scroller import Scroller
-from openpilot.system.ui.lib.application import gui_app
-from openpilot.selfdrive.ui.layouts.settings.common import tick_trip
-from openpilot.selfdrive.ui.layouts.settings.trip_stats import stats_view
-from openpilot.selfdrive.ui.lib import drive_summary
+from openpilot.selfdrive.ui import tripstats
 from openpilot.selfdrive.ui.mici.widgets.drive_summary_card import DriveSummaryCard
+from openpilot.system.ui.lib.application import gui_app
 
+
+GearShifter = car.CarState.GearShifter
 
 ONROAD_DELAY = 2.5  # seconds
+LAST_TRIP_DELAY = 1.0  # seconds
+GREET_IGNITION_OFF_TIME = 60 * 60  # greet again when the car turns on after being off this long
 
 
 class MiciMainLayout(Scroller):
@@ -27,14 +31,18 @@ class MiciMainLayout(Scroller):
 
     self._prev_onroad = False
     self._prev_standstill = False
+    self._prev_parked = False
     self._onroad_time_delay: float | None = None
+    self._last_trip_at: float | None = None
     self._setup = False
+    self._prev_ignition = False
+    self._ignition_off_time = time.monotonic()  # home already greets on boot
 
     # Initialize widgets
     self._home_layout = MiciHomeLayout()
     self._alerts_layout = MiciOffroadAlerts()
     self._settings_layout = SettingsLayout()
-    self._summary = DriveSummaryCard(stats_fn=stats_view)
+    self._summary = DriveSummaryCard()
     self._car_onroad_layout = AugmentedRoadView(bookmark_callback=self._on_bookmark_clicked, summary=self._summary)
     self._body_onroad_layout = BodyLayout()
 
@@ -45,7 +53,6 @@ class MiciMainLayout(Scroller):
       widget.set_rect(rl.Rectangle(0, 0, gui_app.width, gui_app.height))
 
     self._scroller.add_widgets([
-      self._alerts_layout,
       self._home_layout,
       self._car_onroad_layout,
       self._body_onroad_layout,
@@ -75,11 +82,15 @@ class MiciMainLayout(Scroller):
     return self._body_onroad_layout if ui_state.is_body else self._car_onroad_layout
 
   def _setup_callbacks(self):
+    self._alerts_layout.set_pairing_callback(self._settings_layout.show_pairing)
     self._home_layout.set_callbacks(
       on_settings=lambda: gui_app.push_widget(self._settings_layout),
-      on_alerts=lambda: self._scroll_to(self._alerts_layout),
+      on_alerts=lambda: gui_app.push_widget(self._alerts_layout),
+      on_stats=lambda: gui_app.push_widget(self._settings_layout.stats_layout),
+      on_mads=self._settings_layout.show_mads,
+      on_models=self._settings_layout.show_models,
       alert_count_callback=self._alerts_layout.active_alerts,
-      max_severity_callback=self._alerts_layout.max_severity,
+      alert_icon_callback=self._alerts_layout.highest_severity_icon,
     )
     for layout in (self._car_onroad_layout, self._body_onroad_layout):
       layout.set_click_callback(lambda: self._scroll_to(self._home_layout))
@@ -93,29 +104,40 @@ class MiciMainLayout(Scroller):
 
   def _update_state(self):
     super()._update_state()
-    tick_trip()
-    drive_summary.tick(ui_state)
-    # TODO: Hack to run alert updates while not in view. Add a nav stack tick?
-    self._alerts_layout._update_state()
+    tripstats.tick(ui_state)
 
   def _render(self, _):
     if not self._setup:
-      if self._alerts_layout.active_alerts() > 0:
-        self._scroller.scroll_to(self._alerts_layout.rect.x)
-      else:
-        self._scroller.scroll_to(self._rect.width)
       self._setup = True
-
-    # Render
+      self._last_trip_at = rl.get_time() + LAST_TRIP_DELAY
     super()._render(self._rect)
 
   def _handle_transitions(self):
+    # greet when getting in the car after it's been off for a while
+    if ui_state.ignition != self._prev_ignition:
+      self._prev_ignition = ui_state.ignition
+      if not ui_state.ignition:
+        self._ignition_off_time = time.monotonic()
+      elif time.monotonic() - self._ignition_off_time > GREET_IGNITION_OFF_TIME:
+        self._home_layout.play_wake_animation()
+
     # Don't pop if onboarding
     if gui_app.widget_in_stack(self._onboarding_window):
       return
 
-    if ui_state.ignition:   # trip summary: up from the offroad edge until the next drive
+    # trip summary: up on Park, or on the offroad edge below
+    parked = ui_state.started and ui_state.sm['carState'].gearShifter == GearShifter.park
+    if ui_state.ignition and not parked and (ui_state.started or not self._summary.last):
       self._summary.clear()
+    elif parked and not self._prev_parked:
+      self._summary.begin()
+    self._prev_parked = parked
+
+    # last trip summary: once, after the UI is up, offroad, if that trip's card never came up
+    if self._last_trip_at is not None and rl.get_time() >= self._last_trip_at:
+      self._last_trip_at = None
+      if not ui_state.started and self._summary.drive is None and self._summary.begin(last=True):
+        self._scroll_to(self._onroad_layout)
 
     if ui_state.started != self._prev_onroad:
       self._prev_onroad = ui_state.started
@@ -124,7 +146,7 @@ class MiciMainLayout(Scroller):
       # offroad: immediately scroll to home, but don't pop nav stack (can stay in settings)
       if ui_state.started:
         self._onroad_time_delay = rl.get_time()
-      elif ui_state.ignition or not self._summary.begin():   # card only at key off
+      elif self._summary.drive is None and not self._summary.begin():
         self._scroll_to(self._home_layout)
 
     if self._summary.update(abs(self._onroad_layout.rect.x - self._rect.x) < 1):

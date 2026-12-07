@@ -1,23 +1,74 @@
+from __future__ import annotations
+
 import datetime
+import functools
+import math
 import time
 
 from openpilot.cereal import log
-import pyray as rl
+import raylib_nb as rl
 from collections.abc import Callable
 from openpilot.system.ui.widgets import Widget
 from openpilot.system.ui.widgets.layouts import HBoxLayout
 from openpilot.system.ui.widgets.icon_widget import IconWidget
+from openpilot.selfdrive.ui.mici.widgets.fill_icon import FillIcon
 from openpilot.system.ui.widgets.label import UnifiedLabel, gui_label
-from openpilot.system.ui.lib.application import gui_app, FontWeight, MousePos
+from importlib.resources import as_file
+from openpilot.system.ui.lib.application import gui_app, FontWeight, MousePos, FONT_DIR, TextAlignment, TextAlignmentVertical
 from openpilot.system.ui.lib.text_measure import measure_text_cached
-from openpilot.selfdrive.ui.ui_state import ui_state
+from openpilot.selfdrive.ui.ui_state import ui_state, ChestnutState
+from openpilot.selfdrive.ui import tripstats
 from openpilot.selfdrive.ui.mici.widgets.trip_row import GREY, WHITE, draw_trip_row, fmt_trip
+from openpilot.selfdrive.ui.mici.widgets.vehicle_profile import MAKES, make as car_make
 from openpilot.common.version import RELEASE_BRANCHES
 
 HEAD_BUTTON_FONT_SIZE = 40
 HOME_PADDING = 8
 ALERTS_ZONE_WIDTH = 180
-TRIP_PATH = "/data/trip_meter.json"
+MICI_WORDMARK_SIZE = 80
+
+
+def _wordmark_font() -> rl.Font:
+  # the wordmark glyphs from TESLA.ttf, else Inter DISPLAY
+  try:
+    cps = sorted(map(ord, "TESLAPILOT"))
+    with as_file(FONT_DIR) as fs:
+      font = rl.load_font_ex((fs / "TESLA.ttf").as_posix(), 200, cps, len(cps))
+    if font.glyphCount > 0:
+      rl.gen_texture_mipmaps(font.texture)
+      rl.set_texture_filter(font.texture, rl.TextureFilter.TEXTURE_FILTER_TRILINEAR)
+      return font
+  except Exception:
+    pass
+  return gui_app.font(FontWeight.DISPLAY)
+
+
+@functools.cache
+def _label_font() -> rl.Font:
+  # mipmapped Inter Bold so small letters render cleanly
+  cps = list(range(32, 127))
+  with as_file(FONT_DIR) as fs:
+    font = rl.load_font_ex((fs / FontWeight.BOLD).as_posix(), 200, cps, len(cps))
+  if font.glyphCount == 0:
+    return gui_app.font(FontWeight.BOLD)
+  rl.gen_texture_mipmaps(font.texture)
+  rl.set_texture_filter(font.texture, rl.TextureFilter.TEXTURE_FILTER_TRILINEAR)
+  return font
+
+
+def _hit_box(w) -> rl.Rectangle:
+  # padded tap target around a visible icon
+  if w is None or not w.is_visible:
+    return rl.Rectangle(0, 0, 0, 0)
+  r = w.rect
+  return rl.Rectangle(r.x - 8, r.y - 8, r.width + 16, r.height + 8)
+
+# wake animation: (start, duration, slide distance) in seconds and px
+WAKE_TITLE = (0.0, 0.8, 44)
+WAKE_VERSION = (0.2, 0.8, 22)
+WAKE_ICONS_START = 0.7
+WAKE_ICON_STAGGER = 0.1
+WAKE_ICON_DURATION = 0.5
 
 NetworkType = log.DeviceState.NetworkType
 
@@ -41,16 +92,13 @@ class AlertsPill(Widget):
     self.set_rect(rl.Rectangle(0, 0, 104, 52))
 
     self._pill_bg_txt = gui_app.texture("icons_mici/alerts_pill.png", 104, 52)
-    self._icon_red = gui_app.texture("icons_mici/offroad_alerts/red_warning.png", 36, 36)
-    self._icon_orange = gui_app.texture("icons_mici/offroad_alerts/orange_warning.png", 36, 36)
-    self._icon_green = gui_app.texture("icons_mici/offroad_alerts/green_wheel.png", 36, 36)
     self._alert_count_callback: Callable[[], int] | None = None
-    self._max_severity_callback: Callable[[], int | None] | None = None
+    self._alert_icon_callback: Callable[[], rl.Texture | None] | None = None
 
   def set_alert_count_callback(self, callback: Callable[[], int] | None,
-                               severity_callback: Callable[[], int | None] | None = None):
+                               icon_callback: Callable[[], rl.Texture | None] | None = None):
     self._alert_count_callback = callback
-    self._max_severity_callback = severity_callback
+    self._alert_icon_callback = icon_callback
 
   def _render(self, _):
     alert_count = self._alert_count_callback() if self._alert_count_callback else 0
@@ -58,42 +106,37 @@ class AlertsPill(Widget):
       pill_w, pill_h = self._pill_bg_txt.width, self._pill_bg_txt.height
       rl.draw_texture_ex(self._pill_bg_txt, rl.Vector2(self.rect.x, self.rect.y), 0.0, 1.0, rl.WHITE)
 
-      severity = self._max_severity_callback() if self._max_severity_callback else None
-      if severity == -1:
-        warning_txt = self._icon_green
-      elif severity is not None and severity > 0:
-        warning_txt = self._icon_red
-      else:
-        warning_txt = self._icon_orange
-
-      warn_x = self.rect.x + self.ICON_OFFSET
-      warn_y = self.rect.y + (pill_h - warning_txt.height) / 2
-      rl.draw_texture_ex(warning_txt, rl.Vector2(warn_x, warn_y), 0.0, 1.0, rl.WHITE)
+      warning_txt = self._alert_icon_callback() if self._alert_icon_callback else None
+      if warning_txt is not None:
+        scale = 36 / max(warning_txt.width, warning_txt.height)
+        warn_x = self.rect.x + self.ICON_OFFSET
+        warn_y = self.rect.y + (pill_h - warning_txt.height * scale) / 2
+        rl.draw_texture_ex(warning_txt, rl.Vector2(warn_x, warn_y), 0.0, scale, rl.WHITE)
 
       count_rect = rl.Rectangle(self.rect.x + self.COUNT_OFFSET, self.rect.y, pill_w - self.COUNT_OFFSET, pill_h)
       gui_label(count_rect, str(alert_count), font_size=36,
-                alignment=rl.GuiTextAlignment.TEXT_ALIGN_CENTER,
-                alignment_vertical=rl.GuiTextAlignmentVertical.TEXT_ALIGN_MIDDLE)
+                alignment=TextAlignment.CENTER,
+                alignment_vertical=TextAlignmentVertical.MIDDLE)
 
 
 class NetworkIcon(Widget):
   def __init__(self):
     super().__init__()
-    self.set_rect(rl.Rectangle(0, 0, 54, 44))  # max size of all icons
+    self.set_rect(rl.Rectangle(0, 0, 60, 54))  # max size of all icons, plus the slash icon's offset below
     self._net_type = NetworkType.none
     self._net_strength = 0
 
-    self._wifi_slash_txt = gui_app.texture("icons_mici/settings/network/wifi_strength_slash.png", 50, 44)
-    self._wifi_none_txt = gui_app.texture("icons_mici/settings/network/wifi_strength_none.png", 50, 37)
-    self._wifi_low_txt = gui_app.texture("icons_mici/settings/network/wifi_strength_low.png", 50, 37)
-    self._wifi_medium_txt = gui_app.texture("icons_mici/settings/network/wifi_strength_medium.png", 50, 37)
-    self._wifi_full_txt = gui_app.texture("icons_mici/settings/network/wifi_strength_full.png", 50, 37)
+    self._wifi_slash_txt = gui_app.texture("icons_mici/settings/network/wifi_strength_slash.png", 54, 47)
+    self._wifi_none_txt = gui_app.texture("icons_mici/settings/network/wifi_strength_none.png", 54, 40)
+    self._wifi_low_txt = gui_app.texture("icons_mici/settings/network/wifi_strength_low.png", 54, 40)
+    self._wifi_medium_txt = gui_app.texture("icons_mici/settings/network/wifi_strength_medium.png", 54, 40)
+    self._wifi_full_txt = gui_app.texture("icons_mici/settings/network/wifi_strength_full.png", 54, 40)
 
-    self._cell_none_txt = gui_app.texture("icons_mici/settings/network/cell_strength_none.png", 54, 36)
-    self._cell_low_txt = gui_app.texture("icons_mici/settings/network/cell_strength_low.png", 54, 36)
-    self._cell_medium_txt = gui_app.texture("icons_mici/settings/network/cell_strength_medium.png", 54, 36)
-    self._cell_high_txt = gui_app.texture("icons_mici/settings/network/cell_strength_high.png", 54, 36)
-    self._cell_full_txt = gui_app.texture("icons_mici/settings/network/cell_strength_full.png", 54, 36)
+    self._cell_none_txt = gui_app.texture("icons_mici/settings/network/cell_strength_none.png", 60, 40)
+    self._cell_low_txt = gui_app.texture("icons_mici/settings/network/cell_strength_low.png", 60, 40)
+    self._cell_medium_txt = gui_app.texture("icons_mici/settings/network/cell_strength_medium.png", 60, 40)
+    self._cell_high_txt = gui_app.texture("icons_mici/settings/network/cell_strength_high.png", 60, 40)
+    self._cell_full_txt = gui_app.texture("icons_mici/settings/network/cell_strength_full.png", 60, 40)
 
   def _update_state(self):
     device_state = ui_state.sm['deviceState']
@@ -128,39 +171,130 @@ class NetworkIcon(Widget):
     rl.draw_texture_ex(draw_net_txt, rl.Vector2(draw_x, draw_y), 0.0, 1.0, rl.Color(255, 255, 255, int(255 * 0.9)))
 
 
+VLABEL_H = 48
+VLABEL_SZ = 11
+VLABEL_COL_W = 16
+VLABEL_GAP = 2  # icon to label
+
+
+@functools.lru_cache(maxsize=16)
+def _column_offsets(widths: tuple[float, ...], col: int) -> tuple[int, ...]:
+  # whole-pixel x per letter around a shared center, cached per font, size and letters
+  best: tuple[tuple[float, float], list[int]] | None = None
+  for k in range(-4, 5):
+    c = col / 2 + k / 8
+    xs = [round(c - w / 2) for w in widths]
+    centers = [xo + w / 2 for xo, w in zip(xs, widths, strict=True)]
+    key = (round(max(centers) - min(centers), 3), abs(sum(centers) / len(centers) - col / 2))
+    if best is None or key < best[0]:
+      best = (key, xs)
+  assert best is not None
+  return tuple(best[1])
+
+
+def draw_vertical_label(font: rl.Font, letters: str, x: float, y: float, fsz: int = VLABEL_SZ, col: int = VLABEL_COL_W,
+                        h: float = VLABEL_H, color: rl.Color = WHITE, center: bool = False) -> None:
+  # shared by LONG, MADS and the OEM letters: even pitch, glyphs pinned to the slot top
+  pitch = h / len(letters)
+  sizes = [measure_text_cached(font, ch, fsz) for ch in letters]
+  if center:
+    for i, (ch, sz) in enumerate(zip(letters, sizes, strict=True)):
+      rl.draw_text_ex(font, ch, rl.Vector2(x + (col - sz.x) / 2, y + i * pitch + (pitch - sz.y) / 2), fsz, 0, color)
+    return
+  # LONG/MADS: whole pixels on one center column
+  for i, (ch, xo) in enumerate(zip(letters, _column_offsets(tuple(sz.x for sz in sizes), col), strict=True)):
+    rl.draw_text_ex(font, ch, rl.Vector2(round(x) + xo, round(y + i * pitch)), fsz, 0, color)
+
+
 class LongModeBadge(Widget):
-  """Footer: Kia + TACC, or comma + LONG. 48px tall like experimental."""
-  H = 48
-  LOGO_W = 120
-  COL_W = 16
+  # Footer: stock OEM cruise badge, or comma + LONG when openpilot long is on.
+
+  H = VLABEL_H
+  COL_W = VLABEL_COL_W
+  OP_LOGO_W = 30
 
   def __init__(self):
     super().__init__()
     self._comma = gui_app.texture("icons_mici/settings/comma_icon.png", 27, 48)
-    self._kia = gui_app.texture("icons_mici/kia.png", 120, 48)
+    self._logos = {
+      name: gui_app.texture(m.logo, m.logo_wh[0], m.logo_wh[1])
+      for name, m in MAKES.items() if m.logo is not None
+    }
     self._font = gui_app.font(FontWeight.BOLD)
+    self._fit: dict = {}
     self._op = False
-    self.set_rect(rl.Rectangle(0, 0, float(self.LOGO_W + 4 + self.COL_W), float(self.H)))
+    self._make_name = "generic"
+    self._make = MAKES["generic"]
+    self._logo_w = float(self._make.logo_wh[0])
+    self._sync_rect()
     self.set_enabled(False)
+
+  def _sync_rect(self):
+    # keep layout-placed x/y; width tracks logo (+ OEM letters, unless text-only generic)
+    col = self.COL_W if self._op else self._make.col_w
+    side = 0 if (not self._op and self._make.text_rows is not None) else (4 + col)
+    self.set_rect(rl.Rectangle(self.rect.x, self.rect.y, float(self._logo_w + side), float(self.H)))
 
   def _update_state(self):
     self._op = bool(ui_state.has_longitudinal_control)
+    self._make_name = car_make(ui_state.CP)
+    self._make = MAKES[self._make_name]
+    self._logo_w = float(self.OP_LOGO_W if self._op else self._make.logo_wh[0])
+    self._sync_rect()
+
+  def _fit_text(self, rows: tuple[str, str], w: float) -> tuple[int, list]:
+    # STOCK / ACC: largest bold size in the 50px slot; STOCK targets ~48px wide, tight rows
+    if (rows, w) not in self._fit:
+      pad, gap = 1.0, 1.0
+      fsz = 40
+      while fsz > 8:
+        sizes = [measure_text_cached(self._font, row, fsz) for row in rows]
+        # measure is a hair wider than ink; allow ~1px so STOCK ink can hit ~48
+        if max(s.x for s in sizes) <= w + 1 and sum(s.y for s in sizes) + gap <= self.H - 2 * pad:
+          break
+        fsz -= 1
+      self._fit[(rows, w)] = (fsz, [measure_text_cached(self._font, row, fsz) for row in rows])
+    return self._fit[(rows, w)]
+
+  def _draw_text_icon(self, rows: tuple[str, str], x: float, y: float, w: float) -> None:
+    gap = 1.0
+    fsz, sizes = self._fit_text(rows, w)
+    block = sum(s.y for s in sizes) + gap
+    cy = y + (self.H - block) / 2
+    for row, sz in zip(rows, sizes, strict=True):
+      rl.draw_text_ex(self._font, row, rl.Vector2(x + (w - sz.x) / 2, cy), fsz, 0, WHITE)
+      cy += sz.y + gap
+
+  def _render(self, _) -> None:
+    x, y, m = self.rect.x, self.rect.y, self._make
+    if not self._op and m.text_rows is not None:
+      # generic: STOCK/ACC two-row text is the whole badge (same bold font as TACC/SCC)
+      self._draw_text_icon(m.text_rows, x, y, self._logo_w)
+      return
+    tex = self._comma if self._op else self._logos[self._make_name]
+    rl.draw_texture_ex(tex, rl.Vector2(x + (self._logo_w - tex.width) / 2, y + (self.H - tex.height) / 2), 0.0, 1.0, rl.WHITE)
+    if self._op:
+      draw_vertical_label(_label_font(), "LONG", x + self._logo_w + VLABEL_GAP, y)
+    else:
+      draw_vertical_label(self._font, m.stock_label, x + self._logo_w + VLABEL_GAP, y, m.letter_sz, m.col_w, center=True)
+
+
+class MadsBadge(Widget):
+  # footer: wheel + vertical MADS, styled like the LONG badge, while MADS is on
+
+  H = VLABEL_H
+  WHEEL = 40
+
+  def __init__(self):
+    super().__init__()
+    self._wheel = gui_app.texture("icons_mici/wheel.png", self.WHEEL, self.WHEEL)
+    self.set_rect(rl.Rectangle(0, 0, float(self.WHEEL + 4 + VLABEL_COL_W), float(self.H)))
+    self.set_enabled(False)
 
   def _render(self, _) -> None:
     x, y = self.rect.x, self.rect.y
-    tex = self._comma if self._op else self._kia
-    tx = x + (self.LOGO_W - tex.width) / 2
-    ty = y + (self.H - tex.height) / 2
-    rl.draw_texture_ex(tex, rl.Vector2(tx, ty), 0.0, 1.0, rl.WHITE)
-    letters = "LONG" if self._op else "TACC"
-    lsz = 11
-    sizes = [measure_text_cached(self._font, ch, lsz) for ch in letters]
-    gap = max(0.0, (self.H - sum(s.y for s in sizes)) / (len(letters) + 1))
-    lx = x + self.LOGO_W + 2
-    cy = y + gap
-    for ch, sz in zip(letters, sizes, strict=True):
-      rl.draw_text_ex(self._font, ch, rl.Vector2(lx + (self.COL_W - sz.x) / 2, cy), lsz, 0, WHITE)
-      cy += sz.y + gap
+    rl.draw_texture_ex(self._wheel, rl.Vector2(x, y + (self.H - self._wheel.height) / 2), 0.0, 1.0, WHITE)
+    draw_vertical_label(_label_font(), "MADS", x + self.WHEEL + VLABEL_GAP, y)
 
 
 class MiciHomeLayout(Widget):
@@ -170,17 +304,16 @@ class MiciHomeLayout(Widget):
     self._on_alerts_click: Callable | None = None
     self._alert_count_callback: Callable[[], int] | None = None
 
-    self._mouse_down_t: None | float = None
-    self._did_long_press = False
-    self._is_pressed_prev = False
-
     self._version_text = self._get_version_text()
+    self._wordmark_font = _wordmark_font()
 
-    self._experimental_icon = IconWidget("icons_mici/experimental_mode.png", (48, 48))
     self._long_badge = LongModeBadge()
-    self._mads_icon = IconWidget("icons_mici/mads.png", (48, 48))
-    self._egpu_icon = IconWidget("icons_mici/egpu_green.png", (50, 37))
-    self._egpu_icon_gray = IconWidget("icons_mici/egpu_gray.png", (50, 37))
+    self._mads_badge = MadsBadge()
+    self._usb_icon = IconWidget("icons_mici/usb.png", (62, 40))
+    self._chestnut_icon = IconWidget("icons_mici/chestnut_green.png", (54, 40))
+    self._chestnut_loading_icon = IconWidget("icons_mici/chestnut.png", (68, 40))
+    self._chestnut_failed_icon = IconWidget("icons_mici/chestnut_orange.png", (68, 40))
+    self._chestnut_fill_icon = FillIcon("icons_mici/chestnut.png", (54, 40))
     self._mic_icon = IconWidget("icons_mici/microphone.png", (32, 46))
     self._body_icon = IconWidget("icons_mici/body.png", (54, 37))
 
@@ -190,72 +323,84 @@ class MiciHomeLayout(Widget):
       IconWidget("icons_mici/settings.png", (48, 48), opacity=0.9),
       NetworkIcon(),
       self._long_badge,
-      self._experimental_icon,
-      self._mads_icon,
-      self._egpu_icon,
-      self._egpu_icon_gray,
+      self._mads_badge,
+      self._usb_icon,
+      self._chestnut_icon,
+      self._chestnut_loading_icon,
+      self._chestnut_failed_icon,
+      self._chestnut_fill_icon,
       self._body_icon,
       self._mic_icon,
     ], spacing=18)
 
-    self._openpilot_label = UnifiedLabel("openpilot", font_size=96, text_color=WHITE, font_weight=FontWeight.DISPLAY, max_width=480, wrap_text=False)
     self._version_label = UnifiedLabel("", font_size=36, text_color=GREY, font_weight=FontWeight.ROMAN, max_width=480, wrap_text=False)
-    self._large_version_label = UnifiedLabel("", font_size=64, text_color=GREY, font_weight=FontWeight.ROMAN, max_width=480, wrap_text=False)
     self._date_label = UnifiedLabel("", font_size=36, text_color=GREY, font_weight=FontWeight.ROMAN, max_width=480, wrap_text=False)
     self._branch_label = UnifiedLabel("", font_size=36, text_color=GREY, font_weight=FontWeight.ROMAN, scroll=True)
     self._trip_at = 0.0
-    self._last_txt = ("Day ", "0mi 0%")
-    self._week_txt = ("Week ", "0mi 0%")
+    self._day_txt = ("day", "0mi 0%")
+    self._week_txt = ("week", "0mi 0%")
+    self._trip_hit = rl.Rectangle(0, 0, 0, 0)
+    self._on_stats_click: Callable | None = None
+    self._mads_on = False
+    self._mads_hit = rl.Rectangle(0, 0, 0, 0)
+    self._on_mads_click: Callable | None = None
+    self._accel_hit = rl.Rectangle(0, 0, 0, 0)
+    self._on_models_click: Callable | None = None
+    self._wake_pending = True  # greet on boot
+    self._wake_start: float | None = None
 
   def _update_state(self):
     self._refresh_trip()
-    if self.is_pressed and not self._is_pressed_prev:
-      self._mouse_down_t = time.monotonic()
-    elif not self.is_pressed and self._is_pressed_prev:
-      self._mouse_down_t = None
-      self._did_long_press = False
-    self._is_pressed_prev = self.is_pressed
-
-    if self._mouse_down_t is not None:
-      if time.monotonic() - self._mouse_down_t > 0.5:
-        # long gating for experimental mode - only allow toggle if longitudinal control is available
-        if ui_state.has_longitudinal_control and ui_state.experimental_mode_confirmed:
-          ui_state.experimental_mode = not ui_state.experimental_mode
-          ui_state.params.put("ExperimentalMode", ui_state.experimental_mode, block=True)
-        self._mouse_down_t = None
-        self._did_long_press = True
 
   def _refresh_trip(self):
     now = time.monotonic()
     if now - self._trip_at < 1.0:
       return
     self._trip_at = now
-    try:
-      from openpilot.selfdrive.ui.layouts.settings.trip_stats import stats_view
-      t = stats_view()
-    except Exception:
-      t = {}
-    self._last_txt = ("Day ", fmt_trip(t.get("today_m", 0) or 0, t.get("today_e", 0) or 0, ui_state.is_metric))
-    self._week_txt = ("Week ", fmt_trip(t.get("week_m", 0) or 0, t.get("week_e", 0) or 0, ui_state.is_metric))
+    t = tripstats.view(ui_state.params)
+    self._day_txt = ("day", fmt_trip(t["today_m"], t["today_e"], ui_state.is_metric))
+    self._week_txt = ("week", fmt_trip(t["week_m"], t["week_e"], ui_state.is_metric))
+    self._mads_on = ui_state.mads_enabled
+
+  def play_wake_animation(self):
+    self._wake_pending = True
+
+  def _wake_progress(self, start: float, duration: float) -> float:
+    if self._wake_start is None:
+      return 1.0
+    return min(max((rl.get_time() - self._wake_start - start) / duration, 0.0), 1.0)
+
+  @staticmethod
+  def _fade_in(rect: rl.Rectangle, progress: float):
+    # background is black, so fading in is drawing black over it
+    if progress < 1.0:
+      rl.draw_rectangle_rec(rect, rl.Color(0, 0, 0, int(255 * (1.0 - progress))))
 
   def set_callbacks(self, on_settings: Callable | None = None, on_alerts: Callable | None = None,
+                    on_stats: Callable | None = None,
+                    on_mads: Callable | None = None,
+                    on_models: Callable | None = None,
                     alert_count_callback: Callable[[], int] | None = None,
-                    max_severity_callback: Callable[[], int | None] | None = None):
+                    alert_icon_callback: Callable[[], rl.Texture | None] | None = None):
     self._on_settings_click = on_settings
     self._on_alerts_click = on_alerts
+    self._on_stats_click = on_stats
+    self._on_mads_click = on_mads
+    self._on_models_click = on_models
     self._alert_count_callback = alert_count_callback
-    self._alerts_pill.set_alert_count_callback(alert_count_callback, max_severity_callback)
+    self._alerts_pill.set_alert_count_callback(alert_count_callback, alert_icon_callback)
 
   def _handle_mouse_release(self, mouse_pos: MousePos):
-    if not self._did_long_press:
-      relative_x = mouse_pos.x - self.rect.x
-      has_alerts = self._alert_count_callback and self._alert_count_callback() > 0
-      if has_alerts and relative_x > self.rect.width - ALERTS_ZONE_WIDTH:
-        if self._on_alerts_click:
-          self._on_alerts_click()
-      elif self._on_settings_click:
-        self._on_settings_click()
-    self._did_long_press = False
+    pos = rl.Vector2(mouse_pos.x, mouse_pos.y)
+    for click, hit in ((self._on_mads_click, self._mads_hit), (self._on_models_click, self._accel_hit), (self._on_stats_click, self._trip_hit)):
+      if click and hit.width > 0 and rl.check_collision_point_rec(pos, hit):
+        click()
+        return
+    if mouse_pos.x - self.rect.x > self.rect.width - ALERTS_ZONE_WIDTH:
+      if self._on_alerts_click and self._alert_count_callback and self._alert_count_callback() > 0:
+        self._on_alerts_click()
+    elif self._on_settings_click:
+      self._on_settings_click()
 
   def _get_version_text(self) -> tuple[str, str, str, str] | None:
     version = ui_state.params.get("Version")
@@ -276,15 +421,30 @@ class MiciHomeLayout(Widget):
     return version, branch, commit[:7], date_str
 
   def _render(self, _):
-    # TODO: why is there extra space here to get it to be flush?
-    text_pos = rl.Vector2(self.rect.x - 2 + HOME_PADDING, self.rect.y - 16)
-    self._openpilot_label.set_position(text_pos.x, text_pos.y)
-    self._openpilot_label.render()
+    # start once home is actually on screen, e.g. after swiping past boot alerts
+    if self._wake_pending and abs(self.rect.x) < self.rect.width / 2:
+      self._wake_pending = False
+      self._wake_start = rl.get_time()
+
+    text_pos = rl.Vector2(self.rect.x - 2 + HOME_PADDING, self.rect.y + 2)
+    # wordmark switch: stock openpilot once a non-Tesla car is seen
+    stock = ui_state.CP is not None and ui_state.CP.brand != "tesla"
+    mark, font = ("openpilot", gui_app.font(FontWeight.DISPLAY)) if stock else ("TESLAPILOT", self._wordmark_font)
+    avail = max(200, self.rect.width - HOME_PADDING * 2)
+    wm = MICI_WORDMARK_SIZE
+    while wm > 28 and measure_text_cached(font, mark, wm).x > avail:
+      wm -= 2
+    title_progress = self._wake_progress(*WAKE_TITLE[:2])
+    title_y = text_pos.y + WAKE_TITLE[2] * (1.0 - title_progress) ** 3
+    rl.draw_text_ex(font, mark, rl.Vector2(text_pos.x, title_y), wm, 0, WHITE)
+    self._fade_in(rl.Rectangle(self.rect.x, title_y, self.rect.width, wm + 16), title_progress)
 
     if self._version_text is not None:
       # release branch
       release_branch = self._version_text[1] in RELEASE_BRANCHES
-      version_pos = rl.Rectangle(text_pos.x, text_pos.y + self._openpilot_label.font_size + 16, 100, 44)
+      version_progress = self._wake_progress(*WAKE_VERSION[:2])
+      version_y = text_pos.y + wm + 16 + WAKE_VERSION[2] * (1.0 - version_progress) ** 3
+      version_pos = rl.Rectangle(text_pos.x, version_y, 100, 44)
       self._version_label.set_text(self._version_text[0])
       self._version_label.set_position(version_pos.x, version_pos.y)
       self._version_label.render()
@@ -300,24 +460,58 @@ class MiciHomeLayout(Widget):
 
       y2 = version_pos.y + self._date_label.font_size + 7
       avail = self.rect.width - HOME_PADDING * 2
-      draw_trip_row(gui_app.font(FontWeight.ROMAN), gui_app.font(FontWeight.DISPLAY), version_pos.x, y2, avail,
-                    self._last_txt, self._week_txt)
+      row_w, lsz = draw_trip_row(gui_app.font(FontWeight.ROMAN), gui_app.font(FontWeight.DISPLAY), version_pos.x, y2, avail, self._day_txt, self._week_txt)
+      self._trip_hit = rl.Rectangle(version_pos.x - 4, y2 - 4, min(avail, row_w) + 8, lsz * 1.16 + 8)
+
+      # the trip row sits under the version line
+      version_h = y2 + lsz * 1.16 - version_y
+      self._fade_in(rl.Rectangle(self.rect.x, version_y, self.rect.width, version_h), version_progress)
 
     # ***** Center-aligned bottom section icons *****
-    op_long = bool(ui_state.has_longitudinal_control)
-    mads_on = op_long and ui_state.params.get_bool("Mads")
-    self._experimental_icon.set_visible(ui_state.experimental_mode)
-    self._mads_icon.set_visible(mads_on)
-    self._mads_icon._opacity = 1.0 if ui_state.engaged else 0.45
-    self._egpu_icon.set_visible(ui_state.sm["deviceState"].chestnutPresent and ui_state.usbgpu_compiled)
-    self._egpu_icon_gray.set_visible(ui_state.sm["deviceState"].chestnutPresent and not ui_state.usbgpu_compiled)
+    usb_connected = ui_state.usb_connected
+    usb_unknown = ui_state.usb_unknown
+    chestnut_state = ui_state.chestnut_state
+    # with no chestnut fitted, chestnut_state is jetlink's
+    loading = chestnut_state == ChestnutState.LOADING
+    # ready and a swap window away: steady and dim
+    waiting = chestnut_state == ChestnutState.WAITING
+    # downloading fills the dimmed icon, compiling flashes it; orange only for a real failure
+    provisioning = ui_state.accel_progress is not None and chestnut_state != ChestnutState.DISCONNECTED
+    chestnut_failed = not provisioning and chestnut_state in (ChestnutState.UNCOMPILED, ChestnutState.FAILED)
+    self._usb_icon.set_visible(usb_connected and usb_unknown and not chestnut_failed and not provisioning)
+    self._chestnut_fill_icon.set_visible(provisioning)
+    self._chestnut_loading_icon.set_opacity(0.35 + 0.65 * (0.5 - 0.5 * math.cos(rl.get_time() * 6.0)))
+    self._chestnut_loading_icon.set_visible(not provisioning and not usb_unknown and loading)
+    self._chestnut_icon.set_opacity(0.5 if waiting else 1.0)
+    self._chestnut_icon.set_visible(not provisioning and not usb_unknown and not loading and
+                                    chestnut_state in (ChestnutState.READY, ChestnutState.ACTIVE, ChestnutState.WAITING))
+    self._chestnut_failed_icon.set_visible(chestnut_failed)
     self._mic_icon.set_visible(ui_state.recording_audio)
     self._body_icon.set_visible(bool(ui_state.is_body))
+    self._mads_badge.set_visible(self._mads_on)
+
+    visible = [w for w in self._status_bar_layout.widgets if w.is_visible]
+    if len(visible) > 1:
+      has_alerts = bool(self._alert_count_callback and self._alert_count_callback() > 0)
+      right_limit = (self.rect.width - self._alerts_pill.rect.width - HOME_PADDING * 2) if has_alerts else (self.rect.width - HOME_PADDING * 2)
+      self._status_bar_layout._spacing = min(18, max(6, int((right_limit - sum(w.rect.width for w in visible)) // (len(visible) - 1))))
 
     footer_rect = rl.Rectangle(self.rect.x + HOME_PADDING, self.rect.y + self.rect.height - 48, self.rect.width - HOME_PADDING, 48)
     self._status_bar_layout.render(footer_rect)
+    self._mads_hit = _hit_box(self._mads_badge)
+    # the accelerator icon opens Settings > Models
+    self._accel_hit = _hit_box(next((w for w in (self._chestnut_icon, self._chestnut_loading_icon, self._chestnut_failed_icon,
+                                                 self._chestnut_fill_icon) if w.is_visible), None))
 
     # TODO: add alignment to hboxlayout and add to there
     self._alerts_pill.set_position(self.rect.x + self.rect.width - self._alerts_pill.rect.width - HOME_PADDING,
                                    self.rect.y + self.rect.height - self._alerts_pill.rect.height)
     self._alerts_pill.render()
+
+    # status icons fade in one after another, alerts pill last
+    if self._wake_start is not None:
+      icons = [w.rect for w in self._status_bar_layout.widgets if w.is_visible] + [self._alerts_pill.rect]
+      for i, rect in enumerate(icons):
+        self._fade_in(rect, self._wake_progress(WAKE_ICONS_START + i * WAKE_ICON_STAGGER, WAKE_ICON_DURATION))
+      if self._wake_progress(WAKE_ICONS_START + len(icons) * WAKE_ICON_STAGGER, WAKE_ICON_DURATION) >= 1.0:
+        self._wake_start = None
