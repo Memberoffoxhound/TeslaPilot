@@ -1,3 +1,5 @@
+from pathlib import Path
+
 import pytest
 
 from opendbc.car import structs
@@ -38,6 +40,13 @@ def test_tesla_brake_always_disengages(sp_flags, screen):
 def test_brake_mode_kept_elsewhere():
   CP, CP_SP = car("toyota")
   assert read_steering_mode_param(CP, CP_SP, FakeMadsParams(MadsSteeringMode=0)) == MadsSteeringModeOnBrake.REMAIN_ACTIVE
+
+
+def test_brake_mode_defaults_to_remain_active():
+  # same default as sunnypilot, so HKG keeps steering on brake like the stock car
+  keys = (Path(__file__).parents[3] / "common/params_keys.h").read_text()
+  assert '{"MadsSteeringMode", {PERSISTENT, INT, "0"}}' in keys
+  assert MadsSteeringModeOnBrake.REMAIN_ACTIVE == 0
 
 
 @pytest.mark.parametrize("brand, flags, main", [
