@@ -1,8 +1,10 @@
 from pathlib import Path
+import re
 
 import pytest
 
 from opendbc.car import structs
+from opendbc.safety import ALTERNATIVE_EXPERIENCE
 from opendbc.car.hyundai.values import HyundaiFlags
 from opendbc.car.volkswagen.values import VolkswagenFlags
 from opendbc.sunnypilot.structs import CarParamsSP
@@ -79,3 +81,9 @@ def test_main_brand_untouched():
   params = FakeMadsParams()
   set_car_specific_params(CP, CP_SP, params)
   assert params.store == FakeMadsParams().store
+
+
+def test_alt_exp_enable_mads_matches_opendbc():
+  text = (Path(__file__).parents[3] / "selfdrive/pandad/panda_safety.cc").read_text()
+  val = int(re.search(r"const uint16_t ALT_EXP_ENABLE_MADS = (\d+)U;", text).group(1))
+  assert val == ALTERNATIVE_EXPERIENCE.ENABLE_MADS
