@@ -31,5 +31,5 @@ opendbc/safety/tests/mads/test_nissan.py - c3a02b402324b07eed066e8bef117539f3dbf
 opendbc/safety/tests/mads/test_subaru.py - d0c1718b19fa309d074742e17df219dedec7a51a
 opendbc/safety/tests/mads/test_tesla.py - 15e99f269ab1d549521d81e4f9271a03fb117594
 opendbc/safety/tests/mads/test_toyota.py - 494c2fff6facb5d093385b7d19421f830d416909
-opendbc/safety/tests/mads_common.py - ca38f959f16eeb26a6b874ee9209958d31ce3f40
+opendbc/safety/tests/mads_common.py - ec6d4d1a22f0dbe0c84f1d2b96f1383a0181e359
 opendbc/safety/tests/misra/main.c 891027ef5b3b2b94fdc3e876547b78e720ed5511 d2d3ae524c54bd0751d6ec9235e02b463f81be00
