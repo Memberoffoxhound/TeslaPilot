@@ -154,6 +154,7 @@ class TorqueBar(Widget):
     self._torque_filter = FirstOrderFilter(0, 0.1, 1 / gui_app.target_fps)
     self._torque_line_alpha_filter = FirstOrderFilter(0.0, 0.1, 1 / gui_app.target_fps)
     self._status = StatusFade(0.1)
+    self._steer = StatusFade(0.1, "steer_status")
     self._hidden = False
 
   def set_hidden(self, hidden: bool):
@@ -189,7 +190,8 @@ class TorqueBar(Widget):
     torque_line_height = np.interp(abs(self._torque_filter.x), [0.5, 1], [14, 56])
 
     # animate alpha and angle span
-    line_alpha = self._torque_line_alpha_filter.update(not self._hidden) * (1 - self._status.weight(UIStatus.DISENGAGED))
+    # MADS steering alone keeps it shown
+    line_alpha = self._torque_line_alpha_filter.update(not self._hidden) * (1 - self._steer.weight(UIStatus.DISENGAGED))
     engaged = self._status.weight(UIStatus.ENGAGED)
 
     # dimmer while not engaged

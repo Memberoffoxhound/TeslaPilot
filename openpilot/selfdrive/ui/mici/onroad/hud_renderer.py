@@ -13,9 +13,9 @@ from openpilot.selfdrive.ui import accel_progress
 from openpilot.selfdrive.ui.mici.widgets.fill_icon import draw_progress
 from openpilot.selfdrive.ui.layouts.settings.common import (
   custom_onroad_ui, heading_deg, heading_letter, compass_size, COMPASS_LARGE,
-  theme_color,
+  theme_color, theme_rgb,
 )
-from openpilot.system.ui.lib.application import gui_app, FontWeight
+from openpilot.system.ui.lib.application import gui_app, FontWeight, ASSETS_DIR
 from openpilot.system.ui.lib.multilang import tr
 from openpilot.system.ui.lib.text_measure import measure_text_cached
 from openpilot.system.ui.widgets import Widget
@@ -52,6 +52,9 @@ SLOT_SHOW, SLOT_PEEK, SLOT_FAILED, SLOT_COMPILE_EVERY = 3.0, 2.0, 4.0, 30.0  # s
 WHEEL_SIZE = 52
 WHEEL_WHITE = rl.Color(255, 255, 255, 255)
 WHEEL_ORANGE = rl.Color(255, 115, 0, 255)
+WHEEL_RIM_R = 0.77
+MADS_PAUSED_ALPHA = 0.45
+MADS_HUB_ALPHA = 0.85
 
 
 def _outline_point(cx: float, cy: float, hw: float, hh: float, heading_deg: float) -> tuple[float, float]:
@@ -141,6 +144,26 @@ def _rects_overlap(a, b) -> bool:
   return a[2] > b[0] and a[0] < b[2] and a[3] > b[1] and a[1] < b[3]
 
 
+def _wheel_part_textures(asset: str, size: int) -> tuple[rl.Texture, rl.Texture]:
+  # MADS wheel: rim is steering, hub and spokes are speed
+  image = gui_app._load_image_from_path((ASSETS_DIR / asset).as_posix(), size, size)
+  w, h = image.width, image.height
+  alpha = np.frombuffer(image.to_bytes(w * h * 4), dtype=np.uint8).reshape(h, w, 4)[..., 3]
+  rl.unload_image(image)
+  yy, xx = np.mgrid[:h, :w]
+  rim = np.hypot(xx + 0.5 - w / 2, yy + 0.5 - h / 2) / (w / 2) > WHEEL_RIM_R
+  parts = []
+  for keep in (rim, ~rim):
+    rgba = np.full((h, w, 4), 255, dtype=np.uint8)
+    rgba[..., 3] = alpha * keep
+    texture = rl.load_texture_from_image(rl.Image(None, w, h, 1, rl.PixelFormat.PIXELFORMAT_UNCOMPRESSED_R8G8B8A8))
+    rl.update_texture(texture, np.ascontiguousarray(rgba))
+    rl.set_texture_filter(texture, rl.TextureFilter.TEXTURE_FILTER_BILINEAR)
+    texture.width, texture.height = size, size
+    parts.append(texture)
+  return parts[0], parts[1]
+
+
 @dataclass(frozen=True)
 class FontSizes:
   current_speed: int = 176
@@ -224,6 +247,7 @@ class HudRenderer(Widget):
 
     self._txt_wheel: rl.Texture = gui_app.texture('icons_mici/wheel.png', WHEEL_SIZE, WHEEL_SIZE)
     self._txt_wheel_highlight = glow_highlight_texture('icons_mici/wheel.png', WHEEL_SIZE)
+    self._txt_wheel_rim, self._txt_wheel_hub = _wheel_part_textures('icons_mici/wheel.png', WHEEL_SIZE)
     self._txt_chestnut: rl.Texture = gui_app.texture('icons_mici/chestnut.png', 48, 36)
     self._txt_chestnut_green: rl.Texture = gui_app.texture('icons_mici/chestnut_green.png', 48, 36)
     self._txt_chestnut_orange: rl.Texture = gui_app.texture('icons_mici/chestnut_orange.png', 61, 36)
@@ -235,6 +259,7 @@ class HudRenderer(Widget):
     # small fades like the long indicator, large like MAX
     self._compass_fade = (FirstOrderFilter(0.0, 0.05, 1 / gui_app.target_fps), FirstOrderFilter(0.0, 0.1, 1 / gui_app.target_fps))
     self._status = StatusFade(0.1)
+    self._steer = StatusFade(0.1, "steer_status")
     self._wheel_critical_filter = FirstOrderFilter(0, 0.1, 1 / gui_app.target_fps)
     self._wheel_angle_filter = FirstOrderFilter(0, 0.1, 1 / gui_app.target_fps)
 
@@ -452,7 +477,10 @@ class HudRenderer(Widget):
     hide_wheel = self._nav_shown and ((self._slot_want and critical < 0.5) or hits_max)
     wheel_fade = self._wheel_alpha_filter.update(0.0 if hide_wheel else 1.0)
     alpha = 255 * (1 - (1 - DIMMED_ICON_ALPHA) * self._status.weight(UIStatus.DISENGAGED)) * wheel_fade
-    if wheel_fade >= 1e-2:
+    mads = ui_state.sm['selfdriveStateSP'].mads
+    if wheel_fade >= 1e-2 and ui_state.started and mads.enabled and not ui_state.engaged and critical < 0.5:
+      self._draw_mads_wheel(pos_x, pos_y, rotation, mads.active, wheel_fade)
+    elif wheel_fade >= 1e-2:
       rl.draw_texture_pro(wheel_txt, rl.Rectangle(0, 0, wheel_txt.width, wheel_txt.height),
                           rl.Rectangle(pos_x, pos_y, wheel_txt.width, wheel_txt.height),
                           rl.Vector2(wheel_txt.width / 2, wheel_txt.height / 2), rotation, rl.Color(wheel_color.r, wheel_color.g, wheel_color.b, int(alpha)))
@@ -466,6 +494,19 @@ class HudRenderer(Widget):
       gx, gy = pos_x - icon.width / 2, pos_y - icon.height / 2
       if not draw_progress(icon, gx, gy, gpu_alpha):
         rl.draw_texture_ex(icon, rl.Vector2(gx, gy), 0.0, 1.0, rl.Color(255, 255, 255, int(255 * self._wheel_gpu_opacity * gpu_alpha)))
+
+  def _draw_mads_wheel(self, pos_x: int, pos_y: int, rotation: float, active: bool, fade: float) -> None:
+    # MADS steering alone: two-tone, rim in the theme color, hub white; paused dims both
+    r, g, b = theme_rgb()
+    rim_alpha = int(255 * (1.0 if active else MADS_PAUSED_ALPHA) * fade)
+    hub_alpha = int(255 * (MADS_HUB_ALPHA if active else DIMMED_ICON_ALPHA) * fade)
+    rim = self._txt_wheel_rim
+    src, dst = rl.Rectangle(0, 0, rim.width, rim.height), rl.Rectangle(pos_x, pos_y, rim.width, rim.height)
+    origin = rl.Vector2(rim.width / 2, rim.height / 2)
+    rl.draw_texture_pro(rim, src, dst, origin, rotation, rl.Color(r, g, b, rim_alpha))
+    rl.draw_texture_pro(self._txt_wheel_hub, src, dst, origin, rotation, rl.Color(255, 255, 255, hub_alpha))
+    if active:
+      rl.draw_texture_pro(self._txt_wheel_highlight, src, dst, origin, rotation, rl.Color(255, 255, 255, rim_alpha))
 
   def _draw_compass(self, rect: rl.Rectangle, panel_visible: bool | None = None) -> None:
     # large draws from render(), small from the side panel; nav draws a pill from render()
@@ -489,7 +530,7 @@ class HudRenderer(Widget):
       shown, fade_i, dim_like_large = custom and not self.drawing_top_icons(), 0, False
     else:
       shown, fade_i, dim_like_large = custom and (self._can_draw_top_icons if large else bool(panel_visible)), int(large), large
-    disengaged = self._status.weight(UIStatus.DISENGAGED)
+    disengaged = self._steer.weight(UIStatus.DISENGAGED)
     dim = 1 - disengaged if dim_like_large else 1 - (1 - DIMMED_ICON_ALPHA / 0.9) * disengaged
     fade_x = self._compass_fade[fade_i].update(float(shown))
     a = int(255 * 0.9 * fade_x * dim)

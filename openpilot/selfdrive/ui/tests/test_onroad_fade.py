@@ -27,7 +27,7 @@ HEAD = textwrap.dedent('''
     frame, recv_frame, alive = 1, {"carState": 10, "selfdriveState": 10}, {"longitudinalPlan": False}
   sm = SM(selfdriveState=ss, carState=car, longitudinalPlan=SimpleNamespace(hasLead=False))
   from openpilot.common.params import Params
-  ui = SimpleNamespace(sm=sm, params=Params(), status=UIStatus.ENGAGED, engaged=True,
+  ui = SimpleNamespace(sm=sm, params=Params(), status=UIStatus.ENGAGED, steer_status=UIStatus.ENGAGED, engaged=True,
                        started=True, started_frame=0, is_metric=False, received_since_started=lambda s: True,
                        chestnut_state=CS.ACTIVE, accel_progress=None, has_longitudinal_control=True,
                        ui_modes={"LaneColor": 1, "CustomOnroadUi": 0, "CompassSize": 0})
@@ -71,7 +71,7 @@ HEAD = textwrap.dedent('''
 
   def frames(n=1, status=None, top=True, slot=False, **kw):
     if status is not None:
-      ui.status = status
+      ui.status = ui.steer_status = status
       ui.engaged = ss.enabled = status != UIStatus.DISENGAGED
     for k, v in kw.items():
       setattr(ui, k, v)

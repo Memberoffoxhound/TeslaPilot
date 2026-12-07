@@ -35,6 +35,7 @@ class ConfidenceBall(Widget):
     self._confidence_filter = FirstOrderFilter(0.0, 0.5, 1 / gui_app.target_fps)
     self._alpha_filter = FirstOrderFilter(1.0, 0.05, 1 / gui_app.target_fps)
     self._status = StatusFade(0.1)
+    self._steer = StatusFade(0.1, "steer_status")
     self._hidden = False
     self._left = False
     self._occlusion = 0.0
@@ -61,8 +62,9 @@ class ConfidenceBall(Widget):
     status_dot_radius = 16
     margin = 10
     dot_x = self._rect.x + margin + status_dot_radius if self._left else self._rect.x + self._rect.width - margin - status_dot_radius
-    # rests at the bottom while disengaged
-    dot_height = (1 - self._confidence_filter.x) * (self._rect.height - 2 * (status_dot_radius + margin)) + status_dot_radius + margin
+    # rests at the bottom while disengaged; MADS steering alone counts as engaged
+    height = self._confidence_filter.x * (1 - self._steer.weight(UIStatus.DISENGAGED))
+    dot_height = (1 - height) * (self._rect.height - 2 * (status_dot_radius + margin)) + status_dot_radius + margin
     dot_height = self._rect.y + dot_height
 
     # confidence zones while engaged, top and bottom gradient colors
@@ -75,7 +77,7 @@ class ConfidenceBall(Widget):
       engaged = (rl.Color(255, 0, 21, 255), rl.Color(255, 0, 89, 255))
     override = (rl.Color(255, 255, 255, 255), rl.Color(82, 82, 82, 255))
     disengaged = (rl.Color(102, 102, 102, 255), rl.Color(26, 26, 26, 255))
-    top_dot_color, bottom_dot_color = (self._status.color({UIStatus.ENGAGED: e, UIStatus.OVERRIDE: o, UIStatus.DISENGAGED: d})
+    top_dot_color, bottom_dot_color = (self._steer.color({UIStatus.ENGAGED: e, UIStatus.OVERRIDE: o, UIStatus.DISENGAGED: d})
                                        for e, o, d in zip(engaged, override, disengaged, strict=True))
 
     draw_circle_gradient(dot_x, dot_height, status_dot_radius,

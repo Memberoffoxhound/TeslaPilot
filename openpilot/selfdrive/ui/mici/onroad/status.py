@@ -19,7 +19,8 @@ def lerp_color(a: rl.Color, b: rl.Color, t: float) -> rl.Color:
 
 class StatusFade:
   """ui_state.status as weights, faded with rc and stepped once per frame"""
-  def __init__(self, rc: float):
+  def __init__(self, rc: float, attr: str = "status"):
+    self._attr = attr
     self._weights = FirstOrderFilter(np.zeros(len(STATUSES)), rc, 1 / gui_app.target_fps, initialized=False)
     self._frame = -1
     self._override_time = float('-inf')
@@ -28,10 +29,11 @@ class StatusFade:
     if ui_state.sm.frame != self._frame:
       self._frame = ui_state.sm.frame
       now = rl.get_time()
-      if ui_state.status == UIStatus.OVERRIDE:
+      cur = getattr(ui_state, self._attr)
+      if cur == UIStatus.OVERRIDE:
         self._override_time = now
-      held = ui_state.status == UIStatus.ENGAGED and now - self._override_time < OVERRIDE_HOLD
-      status = UIStatus.OVERRIDE if held else ui_state.status
+      held = cur == UIStatus.ENGAGED and now - self._override_time < OVERRIDE_HOLD
+      status = UIStatus.OVERRIDE if held else cur
       self._weights.update(np.array([status == s for s in STATUSES], dtype=float))
     return self._weights.x
 
