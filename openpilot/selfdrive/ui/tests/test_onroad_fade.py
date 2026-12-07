@@ -157,4 +157,4 @@ def test_gpu_icon_dims_and_hides_under_alerts(probe):
 
 def test_max_alpha_follows_status_fade(probe):
   assert probe["max_engaged"] > 0.9 and probe["max_disengaged"] < 0.01
-  assert 0.3 < probe["max_mid"] < 0.5   # what the ball's left-side occlusion reads
+  assert 0.1 < probe["max_mid"] < 0.3   # comma hides MAX on disengage, so its filter decays with status_fade
