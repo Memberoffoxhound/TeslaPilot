@@ -478,7 +478,7 @@ class HudRenderer(Widget):
     wheel_fade = self._wheel_alpha_filter.update(0.0 if hide_wheel else 1.0)
     alpha = 255 * (1 - (1 - DIMMED_ICON_ALPHA) * self._status.weight(UIStatus.DISENGAGED)) * wheel_fade
     mads = ui_state.sm['selfdriveStateSP'].mads
-    if wheel_fade >= 1e-2 and ui_state.started and mads.enabled and not ui_state.engaged and critical < 0.5:
+    if wheel_fade >= 1e-2 and ui_state.started and mads.enabled and not ui_state.sm['selfdriveState'].enabled and critical < 0.5:
       self._draw_mads_wheel(pos_x, pos_y, rotation, mads.active, wheel_fade)
     elif wheel_fade >= 1e-2:
       rl.draw_texture_pro(wheel_txt, rl.Rectangle(0, 0, wheel_txt.width, wheel_txt.height),
