@@ -1,3 +1,5 @@
+import textwrap
+
 import pytest
 
 
@@ -40,3 +42,16 @@ def setup_params_root(tmp_path, monkeypatch):
 @pytest.fixture
 def params_root(tmp_path, monkeypatch):
   return setup_params_root(tmp_path, monkeypatch)
+
+
+# stand-in Params for UI probe subprocesses that draw without libparams_c.so
+PARAMS_PROBE_STUB = textwrap.dedent("""\
+  m = types.ModuleType("openpilot.common.params")
+  class Params:
+    def __init__(self, *a, **k): pass
+    def get_bool(self, *a, **k): return False
+    def get(self, *a, **k): return None
+    def __getattr__(self, n): return lambda *a, **k: None
+  m.Params = Params
+  sys.modules["openpilot.common.params"] = m
+""")
