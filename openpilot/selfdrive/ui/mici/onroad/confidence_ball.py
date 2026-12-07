@@ -53,7 +53,7 @@ class ConfidenceBall(Widget):
                                    (1 - max(predictions.brakeDisengageProbs or [1])) * (1 - max(predictions.steerOverrideProbs or [1])))
 
   def _render(self, _):
-    alpha = self._alpha_filter.update(0.0 if self._hidden else 1.0) * (1 - self._occlusion)
+    alpha = self._alpha_filter.update(0.0 if self._hidden else 1.0) * (1 - self._occlusion * (1 - self._status.weight(UIStatus.DISENGAGED)))
     if alpha < 1e-2:
       return
 

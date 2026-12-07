@@ -7,14 +7,13 @@ from openpilot.system.ui.widgets import Widget
 from openpilot.selfdrive.ui.mici.onroad import glow_highlight_texture
 from openpilot.selfdrive.ui.mici.onroad.status import lerp_color
 from openpilot.selfdrive.ui.ui_state import ui_state
-from openpilot.selfdrive.ui.layouts.settings.common import theme_rgb, THEME_OPENPILOT_RGB
+from openpilot.selfdrive.ui.layouts.settings.common import theme_rgb
 
 
 AlertSize = log.SelfdriveState.AlertSize
 
 DEBUG = False
 
-CONE_COLOR_GREEN = THEME_OPENPILOT_RGB
 CONE_COLOR_ORANGE = (255, 115, 0)
 PERSON_WHITE = rl.Color(255, 255, 255, 255)
 PERSON_ORANGE = rl.Color(*CONE_COLOR_ORANGE, 255)

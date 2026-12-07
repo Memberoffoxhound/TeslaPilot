@@ -6,11 +6,12 @@ from openpilot.cereal import log, messaging
 from openpilot.cereal.visionipc import VisionStreamType
 from openpilot.common.filter_simple import FirstOrderFilter
 from openpilot.selfdrive.monitoring.policy import DRIVER_MONITOR_SETTINGS
+from openpilot.selfdrive.ui.layouts.settings.common import theme_rgb
 from openpilot.selfdrive.ui.mici.onroad import SIDE_PANEL_WIDTH, DIMMED_ICON_ALPHA
 from openpilot.selfdrive.ui.mici.onroad.alert_renderer import AlertRenderer
 from openpilot.selfdrive.ui.mici.onroad.cameraview import CameraView
 from openpilot.selfdrive.ui.mici.onroad.status import lerp_color
-from openpilot.selfdrive.ui.mici.onroad.driver_state import DriverStateRenderer, CONE_COLOR_GREEN, CONE_COLOR_ORANGE
+from openpilot.selfdrive.ui.mici.onroad.driver_state import DriverStateRenderer, CONE_COLOR_ORANGE
 from openpilot.selfdrive.ui.onroad.alert_renderer import Alert
 from openpilot.selfdrive.ui.ui_state import ui_state, device
 from openpilot.system.ui.lib.application import gui_app, FontWeight, TextAlignment
@@ -266,13 +267,13 @@ class BaseCabinCameraDialog(Widget):
     # eye ring shows eye visibility, the icon dims as the driver blinks
     eye_center = rl.Vector2(center_x, rect.y + 120)
     eye_visible = self._eye_visible_filter.x
-    draw_ring(eye_center, eye_visible, ring_color(eye_visible, CONE_COLOR_ORANGE, CONE_COLOR_GREEN))
+    draw_ring(eye_center, eye_visible, ring_color(eye_visible, CONE_COLOR_ORANGE, theme_rgb()))
     draw_icon(self._eye_icon, eye_center, DIMMED_ICON_ALPHA + (ICON_ALPHA - DIMMED_ICON_ALPHA) * self._eye_open_filter.x)
 
     # phone ring shows phone probability, the icon lights up once it counts as detected
     phone_center = rl.Vector2(center_x, rect.y + 204)
     phone_prob = self._phone_prob_filter.x
-    draw_ring(phone_center, phone_prob, ring_color(phone_prob, CONE_COLOR_GREEN, CONE_COLOR_ORANGE))
+    draw_ring(phone_center, phone_prob, ring_color(phone_prob, theme_rgb(), CONE_COLOR_ORANGE))
     draw_icon(self._phone_icon, phone_center, DIMMED_ICON_ALPHA + (ICON_ALPHA - DIMMED_ICON_ALPHA) * self._phone_detected_filter.x)
 
   def _publish_alert_sound(self, dm_state):

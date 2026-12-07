@@ -157,4 +157,41 @@ def test_gpu_icon_dims_and_hides_under_alerts(probe):
 
 def test_max_alpha_follows_status_fade(probe):
   assert probe["max_engaged"] > 0.9 and probe["max_disengaged"] < 0.01
-  assert 0.1 < probe["max_mid"] < 0.3   # comma hides MAX on disengage, so its filter decays with status_fade
+  assert 0.12 < probe["max_mid"] < 0.2   # MAX filter times status_fade, both rc=0.1, 0.1 s in
+
+BALL = textwrap.dedent('''
+  sm["modelV2"] = SimpleNamespace(meta=SimpleNamespace(
+    disengagePredictions=SimpleNamespace(brakeDisengageProbs=[0.0], steerOverrideProbs=[0.0])))
+  from openpilot.selfdrive.ui.mici.onroad import confidence_ball as cb
+  ball = cb.ConfidenceBall()
+  frames(120, UIStatus.ENGAGED)
+  frames(240, UIStatus.DISENGAGED)
+  _m = messaging.new_message("selfdriveState")
+  _m.selfdriveState.personality = log.LongitudinalPersonality.aggressive
+  ss.personality = _m.selfdriveState.personality
+  frames(120)
+  ball_drawn = []
+  _grad = cb.draw_circle_gradient
+  cb.draw_circle_gradient = lambda *a, **k: ball_drawn.append(True) or _grad(*a, **k)
+  for _ in range(5):
+    sm.frame += 1
+    T[0] += 1 / gui_app.target_fps
+    hud._update_state()
+    ball.set_hidden(False)
+    ball.set_left(True, hud.speed_alpha())
+    rl.begin_drawing()
+    hud.render(RECT)
+    ball.render(RECT)
+    rl.end_drawing()
+  print("RESULT" + json.dumps({"ball": bool(ball_drawn), "speed_alpha": hud.speed_alpha()}))
+''')
+
+
+@pytest.fixture(scope="module")
+def ball_probe(tmp_path_factory):
+  return run_probe(tmp_path_factory, BALL)
+
+
+def test_ball_stays_up_for_disengaged_personality(ball_probe):
+  assert ball_probe["speed_alpha"] > 0.9
+  assert ball_probe["ball"]
