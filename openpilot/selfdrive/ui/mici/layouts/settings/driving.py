@@ -87,9 +87,10 @@ class DrivingLayoutMici(NavScroller):
                                          description="Engaging cruise also engages MADS.\n" +
                                                      "MADS then stays on until you turn it off with its button or turn the car off.")
     self._mads_brake = BigMultiParamToggle("MADS on brake", mads.STEERING_MODE, mads.STEERING_MODES,
-                                           description="Remain active: MADS keeps steering while you brake.\n" +
-                                                       "Pause: MADS pauses while you brake and resumes after.\n" +
-                                                       "Disengage: braking turns MADS off.")
+                                           description="Choose how lane centering behaves after you press the brake pedal.\n" +
+                                                       "Remain active: it stays active when the brake pedal is pressed.\n" +
+                                                       "Pause: it pauses when the brake pedal is pressed.\n" +
+                                                       "Disengage: it disengages when the brake pedal is pressed.")
     self._mads_screen = BigMultiParamToggle("MADS screen button", mads.SCREEN_BUTTON, mads.SCREEN_BUTTONS,
                                             select_callback=lambda _: self._refresh_mads(),
                                             description="Touch the Tesla screen with this many fingers to turn MADS on or off.")
