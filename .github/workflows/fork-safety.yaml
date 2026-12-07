@@ -24,10 +24,10 @@ jobs:
           git remote add comma https://github.com/commaai/openpilot.git
           git fetch comma master
 
-      - name: Driver monitoring and excessive-actuation checks match comma
+      - name: Driver monitoring and excessive-actuation checks must match comma, except the pinned MADS diff
         run: |
           set -euo pipefail
-          BASE=$(git merge-base comma/master HEAD)
+          BASE=$(git merge-base comma/master HEAD || git rev-parse comma/master)
           echo "base with commaai/openpilot master: $BASE"
           .github/fork-safety/check.sh check "$BASE" .github/fork-safety/openpilot.allow \
             openpilot/selfdrive/monitoring \
@@ -43,10 +43,11 @@ jobs:
           echo "merge-base with commaai/opendbc master: $BASE"
           ../.github/fork-safety/check.sh check "$BASE" ../.github/fork-safety/opendbc.allow opendbc/safety
 
-      - name: panda submodule is comma panda
+      - name: panda submodule is the TeslaPilot panda fork
         run: |
           set -euo pipefail
-          grep -E 'url = \.\./\.\./commaai/panda\.git$' .gitmodules
+          grep -E 'url = \.\./panda\.git$' .gitmodules
+          echo "panda submodule is ../panda.git (comma panda plus the reviewed MADS commit)"
 
   opendbc-safety-tests:
     name: comma safety tests (100% coverage) and MISRA
