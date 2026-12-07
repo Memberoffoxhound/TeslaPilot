@@ -194,14 +194,14 @@ def _column_offsets(widths: tuple[float, ...], col: int) -> tuple[int, ...]:
 
 def draw_vertical_label(font: rl.Font, letters: str, x: float, y: float, fsz: int = VLABEL_SZ, col: int = VLABEL_COL_W,
                         h: float = VLABEL_H, color: rl.Color = WHITE, center: bool = False) -> None:
-  # shared by LONG and the OEM letters: even pitch, glyphs pinned to the slot top
+  # shared by LONG, MADS and the OEM letters: even pitch, glyphs pinned to the slot top
   pitch = h / len(letters)
   sizes = [measure_text_cached(font, ch, fsz) for ch in letters]
   if center:
     for i, (ch, sz) in enumerate(zip(letters, sizes, strict=True)):
       rl.draw_text_ex(font, ch, rl.Vector2(x + (col - sz.x) / 2, y + i * pitch + (pitch - sz.y) / 2), fsz, 0, color)
     return
-  # LONG: whole pixels on one center column
+  # LONG/MADS: whole pixels on one center column
   for i, (ch, xo) in enumerate(zip(letters, _column_offsets(tuple(sz.x for sz in sizes), col), strict=True)):
     rl.draw_text_ex(font, ch, rl.Vector2(round(x) + xo, round(y + i * pitch)), fsz, 0, color)
 
@@ -279,6 +279,24 @@ class LongModeBadge(Widget):
       draw_vertical_label(self._font, m.stock_label, x + self._logo_w + VLABEL_GAP, y, m.letter_sz, m.col_w, center=True)
 
 
+class MadsBadge(Widget):
+  # footer: wheel + vertical MADS, styled like the LONG badge, while MADS is on
+
+  H = VLABEL_H
+  WHEEL = 40
+
+  def __init__(self):
+    super().__init__()
+    self._wheel = gui_app.texture("icons_mici/wheel.png", self.WHEEL, self.WHEEL)
+    self.set_rect(rl.Rectangle(0, 0, float(self.WHEEL + 4 + VLABEL_COL_W), float(self.H)))
+    self.set_enabled(False)
+
+  def _render(self, _) -> None:
+    x, y = self.rect.x, self.rect.y
+    rl.draw_texture_ex(self._wheel, rl.Vector2(x, y + (self.H - self._wheel.height) / 2), 0.0, 1.0, WHITE)
+    draw_vertical_label(_label_font(), "MADS", x + self.WHEEL + VLABEL_GAP, y)
+
+
 class MiciHomeLayout(Widget):
   def __init__(self):
     super().__init__()
@@ -290,6 +308,7 @@ class MiciHomeLayout(Widget):
     self._wordmark_font = _wordmark_font()
 
     self._long_badge = LongModeBadge()
+    self._mads_badge = MadsBadge()
     self._usb_icon = IconWidget("icons_mici/usb.png", (62, 40))
     self._chestnut_icon = IconWidget("icons_mici/chestnut_green.png", (54, 40))
     self._chestnut_loading_icon = IconWidget("icons_mici/chestnut.png", (68, 40))
@@ -304,6 +323,7 @@ class MiciHomeLayout(Widget):
       IconWidget("icons_mici/settings.png", (48, 48), opacity=0.9),
       NetworkIcon(),
       self._long_badge,
+      self._mads_badge,
       self._usb_icon,
       self._chestnut_icon,
       self._chestnut_loading_icon,
@@ -321,6 +341,9 @@ class MiciHomeLayout(Widget):
     self._week_txt = ("week", "0mi 0%")
     self._trip_hit = rl.Rectangle(0, 0, 0, 0)
     self._on_stats_click: Callable | None = None
+    self._mads_on = False
+    self._mads_hit = rl.Rectangle(0, 0, 0, 0)
+    self._on_mads_click: Callable | None = None
     self._accel_hit = rl.Rectangle(0, 0, 0, 0)
     self._on_models_click: Callable | None = None
     self._wake_pending = True  # greet on boot
@@ -337,6 +360,7 @@ class MiciHomeLayout(Widget):
     t = tripstats.view(ui_state.params)
     self._day_txt = ("day", fmt_trip(t["today_m"], t["today_e"], ui_state.is_metric))
     self._week_txt = ("week", fmt_trip(t["week_m"], t["week_e"], ui_state.is_metric))
+    self._mads_on = ui_state.mads_enabled
 
   def play_wake_animation(self):
     self._wake_pending = True
@@ -354,19 +378,21 @@ class MiciHomeLayout(Widget):
 
   def set_callbacks(self, on_settings: Callable | None = None, on_alerts: Callable | None = None,
                     on_stats: Callable | None = None,
+                    on_mads: Callable | None = None,
                     on_models: Callable | None = None,
                     alert_count_callback: Callable[[], int] | None = None,
                     alert_icon_callback: Callable[[], rl.Texture | None] | None = None):
     self._on_settings_click = on_settings
     self._on_alerts_click = on_alerts
     self._on_stats_click = on_stats
+    self._on_mads_click = on_mads
     self._on_models_click = on_models
     self._alert_count_callback = alert_count_callback
     self._alerts_pill.set_alert_count_callback(alert_count_callback, alert_icon_callback)
 
   def _handle_mouse_release(self, mouse_pos: MousePos):
     pos = rl.Vector2(mouse_pos.x, mouse_pos.y)
-    for click, hit in ((self._on_models_click, self._accel_hit), (self._on_stats_click, self._trip_hit)):
+    for click, hit in ((self._on_mads_click, self._mads_hit), (self._on_models_click, self._accel_hit), (self._on_stats_click, self._trip_hit)):
       if click and hit.width > 0 and rl.check_collision_point_rec(pos, hit):
         click()
         return
@@ -401,14 +427,16 @@ class MiciHomeLayout(Widget):
       self._wake_start = rl.get_time()
 
     text_pos = rl.Vector2(self.rect.x - 2 + HOME_PADDING, self.rect.y + 2)
-    mark = "TESLAPILOT"
+    # wordmark switch: stock openpilot once a non-Tesla car is seen
+    stock = ui_state.CP is not None and ui_state.CP.brand != "tesla"
+    mark, font = ("openpilot", gui_app.font(FontWeight.DISPLAY)) if stock else ("TESLAPILOT", self._wordmark_font)
     avail = max(200, self.rect.width - HOME_PADDING * 2)
     wm = MICI_WORDMARK_SIZE
-    while wm > 28 and measure_text_cached(self._wordmark_font, mark, wm).x > avail:
+    while wm > 28 and measure_text_cached(font, mark, wm).x > avail:
       wm -= 2
     title_progress = self._wake_progress(*WAKE_TITLE[:2])
     title_y = text_pos.y + WAKE_TITLE[2] * (1.0 - title_progress) ** 3
-    rl.draw_text_ex(self._wordmark_font, mark, rl.Vector2(text_pos.x, title_y), wm, 0, WHITE)
+    rl.draw_text_ex(font, mark, rl.Vector2(text_pos.x, title_y), wm, 0, WHITE)
     self._fade_in(rl.Rectangle(self.rect.x, title_y, self.rect.width, wm + 16), title_progress)
 
     if self._version_text is not None:
@@ -460,6 +488,7 @@ class MiciHomeLayout(Widget):
     self._chestnut_failed_icon.set_visible(chestnut_failed)
     self._mic_icon.set_visible(ui_state.recording_audio)
     self._body_icon.set_visible(bool(ui_state.is_body))
+    self._mads_badge.set_visible(self._mads_on)
 
     visible = [w for w in self._status_bar_layout.widgets if w.is_visible]
     if len(visible) > 1:
@@ -469,6 +498,7 @@ class MiciHomeLayout(Widget):
 
     footer_rect = rl.Rectangle(self.rect.x + HOME_PADDING, self.rect.y + self.rect.height - 48, self.rect.width - HOME_PADDING, 48)
     self._status_bar_layout.render(footer_rect)
+    self._mads_hit = _hit_box(self._mads_badge)
     # the accelerator icon opens Settings > Models
     self._accel_hit = _hit_box(next((w for w in (self._chestnut_icon, self._chestnut_loading_icon, self._chestnut_failed_icon,
                                                  self._chestnut_fill_icon) if w.is_visible), None))

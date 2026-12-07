@@ -22,7 +22,7 @@ class SettingsLayout(NavScroller):
     super().__init__()
     self._params = Params()
 
-    driving_panel = DrivingLayoutMici()
+    self._driving_panel = driving_panel = DrivingLayoutMici()
     driving_btn = SettingsBigButton("driving", "", gui_app.texture("icons_mici/wheel.png", 64, 64))
     driving_btn.set_click_callback(lambda: gui_app.push_widget(driving_panel))
 
@@ -71,6 +71,10 @@ class SettingsLayout(NavScroller):
     ])
 
     self._font_medium = gui_app.font(FontWeight.MEDIUM)
+
+  def show_mads(self):
+    gui_app.push_widget(self._driving_panel)
+    self._driving_panel.set_shown_callback(self._driving_panel.scroll_to_mads)
 
   def show_models(self):
     gui_app.push_widget(self._models_layout)

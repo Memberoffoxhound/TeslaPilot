@@ -1,6 +1,6 @@
 from openpilot.cereal import log
 from openpilot.common.params import Params, UnknownKeyName
-from openpilot.selfdrive.ui.layouts.settings.common import ALC_CARDS
+from openpilot.selfdrive.ui.layouts.settings.common import alc_cards
 from openpilot.system.ui.widgets import Widget, DialogResult
 from openpilot.system.ui.widgets.list_view import ListItem, multiple_button_item, toggle_item
 from openpilot.system.ui.widgets.scroller_tici import Scroller
@@ -24,7 +24,7 @@ DESCRIPTIONS = {
     "Relaxed lets the driving model decide your speed, regardless of max speed. Relaxed is recommended. " +
     "On supported cars, you can cycle through these personalities with your steering wheel distance button."
   ),
-  "AutoLaneChangeEnabled": tr_noop(" ".join(ALC_CARDS + ["When off, a steering-wheel nudge is required (stock openpilot)."])),
+  "AutoLaneChangeEnabled": tr_noop(" ".join(alc_cards() + ["When off, a steering-wheel nudge is required (stock openpilot)."])),
   "IsLdwEnabled": tr_noop(
     "Receive alerts to steer back into the lane when your vehicle drifts over a detected lane line " +
     "without a turn signal activated while driving over 31 mph (50 km/h)."

@@ -3,7 +3,7 @@ import time
 import threading
 from collections.abc import Callable
 from enum import Enum
-from openpilot.cereal import messaging, log
+from openpilot.cereal import custom, messaging, log
 from opendbc.car.structs import car
 from openpilot.common.filter_simple import FirstOrderFilter
 from openpilot.common.params import Params
@@ -26,6 +26,14 @@ BACKLIGHT_MIN = 30  # the lowest backlight the display shows properly
 BRIGHTNESS_MIN = BACKLIGHT_MIN * 0.6 if HARDWARE.get_device_type() == "mici" else BACKLIGHT_MIN
 PARAM_UPDATE_TIME = 1 / 5.0
 UI_MODE_PARAMS = ("LaneColor", "CustomOnroadUi", "CompassSize")
+
+
+def read_ui_mode(params, key: str, brand: str | None) -> int:
+  # an unset LaneColor is the Tesla theme only on a Tesla
+  value = params.get(key)
+  if value is None:
+    value = 0 if key == "LaneColor" and brand not in (None, "tesla") else params.get(key, return_default=True)
+  return int(value == 1)
 # fetching or not yet fetched: not ready, not failed
 CHESTNUT_MODEL_ALERTS = ("Offroad_ChestnutModelDownloading", "Offroad_ChestnutModelMissing")
 
@@ -34,6 +42,18 @@ class UIStatus(Enum):
   DISENGAGED = "disengaged"
   ENGAGED = "engaged"
   OVERRIDE = "override"
+
+
+MadsState = custom.ModularAssistiveDrivingSystem.ModularAssistiveDrivingSystemState
+
+
+def steer_status(status: UIStatus, enabled: bool, mads) -> UIStatus:
+  # MADS steering alone draws the path, ball and compass like openpilot engaged
+  if enabled or status == UIStatus.OVERRIDE or not mads.enabled:
+    return status
+  if mads.state == MadsState.overriding:
+    return UIStatus.OVERRIDE
+  return UIStatus.ENGAGED if mads.state in (MadsState.enabled, MadsState.softDisabling) else UIStatus.DISENGAGED
 
 
 class ChestnutState(Enum):
@@ -88,6 +108,7 @@ class UIState:
         "testJoystick",
         "rawAudioData",
         "modelManagerSP",
+        "selfdriveStateSP",
       ]
     )
 
@@ -96,6 +117,7 @@ class UIState:
 
     # UI Status tracking
     self.status: UIStatus = UIStatus.DISENGAGED
+    self.steer_status: UIStatus = UIStatus.DISENGAGED
     self._started_frame: int = 0
     self.started_time: float = 0.0
     self._engaged_prev: bool = False
@@ -132,6 +154,8 @@ class UIState:
     self.personality_param: int = log.LongitudinalPersonality.standard
     self.is_body: bool | None = False
     self.CP: car.CarParams | None = None
+    self.mads_enabled = False
+    self.cp_sp_flags = 0
     self.light_sensor: float = -1.0
     self.tesla_stepped_aside: bool = False
 
@@ -232,6 +256,7 @@ class UIState:
         self.status = UIStatus.OVERRIDE
       else:
         self.status = UIStatus.ENGAGED if ss.enabled else UIStatus.DISENGAGED
+      self.steer_status = steer_status(self.status, ss.enabled, self.sm["selfdriveStateSP"].mads)
 
     # Check for engagement state changes
     if self.engaged != self._engaged_prev:
@@ -241,7 +266,7 @@ class UIState:
 
     # Handle onroad/offroad transition
     if self.started != self._started_prev or self.sm.frame == 1:
-      self.status = UIStatus.DISENGAGED
+      self.status = self.steer_status = UIStatus.DISENGAGED
       if self.started:
         self._started_frame = self.sm.frame
         self.started_time = time.monotonic()
@@ -316,7 +341,9 @@ class UIState:
       self.chestnut_state = ChestnutState.ACTIVE
 
   def _update_ui_modes(self) -> None:
-    self.ui_modes = {k: int(self.params.get(k, return_default=True) == 1) for k in UI_MODE_PARAMS}
+    CP = getattr(self, "CP", None)  # unset during _initialize
+    brand = CP.brand if CP is not None else None
+    self.ui_modes = {k: read_ui_mode(self.params, k, brand) for k in UI_MODE_PARAMS}
 
   def update_params(self) -> None:
     # For slower operations
@@ -330,6 +357,10 @@ class UIState:
         self.has_longitudinal_control = self.CP.openpilotLongitudinalControl
 
     self.recording_audio = self.params.get_bool("RecordAudio") and self.started
+    # MADS
+    self.mads_enabled = self.params.get_bool("Mads")
+    cp_sp_bytes = self.params.get("CarParamsSPPersistent")
+    self.cp_sp_flags = messaging.log_from_bytes(cp_sp_bytes, custom.CarParamsSP).flags if cp_sp_bytes else 0
     tesla = self.CP is not None and self.CP.brand == "tesla"
     self.tesla_stepped_aside = tesla and self.started and tesla_step_aside.stepped_aside(self.params)
     self._update_ui_modes()

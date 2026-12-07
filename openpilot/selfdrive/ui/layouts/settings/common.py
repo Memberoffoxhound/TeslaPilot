@@ -9,12 +9,16 @@ def restart_needed_callback(_=None):
   ui_state.params.put_bool("OnroadCycleRequested", True)
 
 
-ALC_CARDS = [
-  "Auto Lane Change uses Tesla's stock blind spot monitoring",
-  "to check for a vehicle in the adjacent lane prior to merging.",
-  "You are still responsible for ensuring the lane of travel is clear",
-  "and agree to intervene as necessary.",
-]
+def alc_cards(brand: str | None = None) -> list[str]:
+  bsm = "Tesla's stock" if brand == "tesla" else "the car's"
+  return [
+    f"Auto Lane Change uses {bsm} blind spot monitoring",
+    "to check for a vehicle in the adjacent lane prior to merging.",
+    "You are still responsible for ensuring the lane of travel is clear",
+    "and agree to intervene as necessary.",
+  ]
+
+
 # 0/1 cycle params: LaneColor (1 tesla), CustomOnroadUi (1 custom), CompassSize (1 large)
 LANE_COLOR_LABELS = ("openpilot", "tesla")
 ONROAD_UI_LABELS = ("stock UI", "custom UI")
@@ -27,9 +31,10 @@ THEME_OPENPILOT_RGB = (0, 255, 64)
 
 
 def _mode(key: str, params: Params | None) -> int:
-  if params is None:
-    return ui_state.ui_modes[key]  # per-frame callers: cached by update_params
-  return int(params.get(key, return_default=True) == 1)
+  value = params.get(key) if params is not None else None
+  if value is None:
+    return ui_state.ui_modes[key]  # cached by update_params, with the brand default when unset
+  return int(value == 1)
 
 
 def lane_color_mode(params: Params | None = None) -> int:

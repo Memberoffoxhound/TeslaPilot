@@ -87,6 +87,7 @@ class MiciMainLayout(Scroller):
       on_settings=lambda: gui_app.push_widget(self._settings_layout),
       on_alerts=lambda: gui_app.push_widget(self._alerts_layout),
       on_stats=lambda: gui_app.push_widget(self._settings_layout.stats_layout),
+      on_mads=self._settings_layout.show_mads,
       on_models=self._settings_layout.show_models,
       alert_count_callback=self._alerts_layout.active_alerts,
       alert_icon_callback=self._alerts_layout.highest_severity_icon,
