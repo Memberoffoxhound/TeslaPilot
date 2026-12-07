@@ -1,3 +1,5 @@
+from pathlib import Path
+
 import pytest
 
 from openpilot.conftest import FakeParams
@@ -25,3 +27,8 @@ def test_other_modes_keep_their_default():
 def test_alc_text_names_tesla_only_on_tesla():
   assert "Tesla" in alc_cards("tesla")[0]
   assert all("Tesla" not in c for c in alc_cards("hyundai") + alc_cards())
+
+
+def test_custom_onroad_ui_default_is_on():
+  keys = (Path(__file__).parents[3] / "common/params_keys.h").read_text()
+  assert '{"CustomOnroadUi", {PERSISTENT, INT, "1"}}' in keys
