@@ -25,10 +25,10 @@ opendbc/safety/tests/mads/test_ford.py - 7eba1dbfca78b3aba2a84a33fa1e2863dbb190c
 opendbc/safety/tests/mads/test_honda.py - e2744c97417c8a5d6aed49a68d5d69e0f0c86ccd
 opendbc/safety/tests/mads/test_hyundai.py - a04eaa93920f9afa20ac6e6e7afce71d8f40836f
 opendbc/safety/tests/mads/test_hyundai_canfd.py - 8c76fd52261bfc526cb4c40cef01c76c01b2b1a1
-opendbc/safety/tests/mads/test_mads_core.py - df20c609818d97ebfbe99ec099e9442ab3138e78
+opendbc/safety/tests/mads/test_mads_core.py - 3a67c09e95bee504431f6ad65bc2f3e62a4d7bea
 opendbc/safety/tests/mads/test_nissan.py - c3a02b402324b07eed066e8bef117539f3dbf234
 opendbc/safety/tests/mads/test_subaru.py - d0c1718b19fa309d074742e17df219dedec7a51a
-opendbc/safety/tests/mads/test_tesla.py - dd319659298fc7363e7ae5195a397a8b9f8a8d3b
+opendbc/safety/tests/mads/test_tesla.py - 8a253683993482ac2e094ba0db9de813b313588e
 opendbc/safety/tests/mads/test_toyota.py - ab1818d7b50346631a1a7eb3fb15b72b76ece6ec
-opendbc/safety/tests/mads_common.py - 732e65dd9e73a45bf206067da66dfdfeea29dcd8
+opendbc/safety/tests/mads_common.py - 4fc4c578af8b5c134ff1d03b140d7c22dc6f9667
 opendbc/safety/tests/misra/main.c 891027ef5b3b2b94fdc3e876547b78e720ed5511 d2d3ae524c54bd0751d6ec9235e02b463f81be00
