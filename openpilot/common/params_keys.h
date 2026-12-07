@@ -145,7 +145,7 @@ inline static std::unordered_map<std::string, ParamKeyAttributes> keys = {
     {"UptimeOnroad", {PERSISTENT, FLOAT, "0.0"}},
     {"TeslaStepAside", {PERSISTENT, BOOL, "1"}},
     {"TeslaSteppedAside", {CLEAR_ON_MANAGER_START | CLEAR_ON_IGNITION_ON, BOOL}},
-    {"DriveSummary", {PERSISTENT, BOOL, "0"}},
+    {"DriveSummary", {PERSISTENT, BOOL, "1"}},
     {"DriveSummaryLast", {PERSISTENT, JSON}},
     {"Timezone", {PERSISTENT, STRING}},
     {"ChestnutActive", {CLEAR_ON_MANAGER_START | CLEAR_ON_OFFROAD_TRANSITION | CLEAR_ON_IGNITION_ON, BOOL}},
