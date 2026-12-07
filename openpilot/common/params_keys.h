@@ -170,7 +170,7 @@ inline static std::unordered_map<std::string, ParamKeyAttributes> keys = {
     {"CarParamsSPPersistent", {PERSISTENT, BYTES}},
     {"Mads", {PERSISTENT, BOOL, "0"}},
     {"MadsMainCruiseAllowed", {PERSISTENT, BOOL, "1"}},
-    {"MadsSteeringMode", {PERSISTENT, INT, "2"}},
+    {"MadsSteeringMode", {PERSISTENT, INT, "0"}},
     {"MadsUnifiedEngagementMode", {PERSISTENT, BOOL, "1"}},
     {"TeslaMadsScreenButton", {PERSISTENT, INT, "0"}},
     {"Version", {PERSISTENT, STRING}},
