@@ -36,6 +36,10 @@ def test_link_on_reads_the_file(params_root):
   assert not ja.link_on()
   _write_link(params_root, 1)
   assert ja.link_on()
+  _write_link(params_root, ja.WIFI)
+  assert ja.link_on()
+  _write_link(params_root, ja.WIFI + 1)
+  assert not ja.link_on()
   _write_link(params_root, 0)
   assert not ja.link_on()
 
@@ -68,6 +72,7 @@ def test_api_and_modes_match_jetlink():
   assert jl.API == ja.API == 4
   # jetlink adds wifi after these, set over SSH only
   assert interface.MODES == (*ja.MODES, 'wifi')
+  assert interface.MODES.index('wifi') == ja.WIFI
 
 
 def test_conformance():

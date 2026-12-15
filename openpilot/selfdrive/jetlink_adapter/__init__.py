@@ -16,6 +16,8 @@ OWNER = 'jetlinkd'
 
 # jetlink.openpilot.MODES, so the panels build the setting without a jetlink checkout
 MODES = ('off', 'usb', 'ios')
+# jetlink's wifi, set over SSH only, so not in the panels
+WIFI = len(MODES)
 
 _Keys = namedtuple('_Keys', 'link offroad progress spec big_model catalog charge_phone select')
 KEYS = _Keys(link='JetlinkLink', offroad='IsOffroad', progress='AcceleratorProgress', spec='JetlinkSpec',
@@ -37,7 +39,7 @@ def _params_dir() -> Path:
 
 def link_on() -> bool:
   try:
-    return 0 < int((_params_dir() / KEYS.link).read_bytes()) < len(MODES)
+    return 0 < int((_params_dir() / KEYS.link).read_bytes()) <= WIFI
   except (OSError, ValueError):
     return False
 

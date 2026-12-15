@@ -4,7 +4,7 @@
 from __future__ import annotations
 
 from openpilot.selfdrive import jetlink_adapter
-from openpilot.selfdrive.jetlink_adapter import KEYS, MODES
+from openpilot.selfdrive.jetlink_adapter import KEYS, MODES, WIFI
 from openpilot.selfdrive.ui.ui_state import ui_state
 
 LINK_MODE_TITLES = {"off": "Off", "usb": "USB", "ios": "iOS"}
@@ -14,6 +14,8 @@ def link_mode() -> str:
   # the JetlinkLink setting as stored, one of MODES: shown even when jetlink cannot run,
   # so a link that will not start can be turned off
   index = ui_state.params.get(KEYS.link, return_default=True)
+  if index == WIFI:
+    return "wifi"
   return MODES[index] if isinstance(index, int) and 0 <= index < len(MODES) else "off"
 
 
@@ -21,7 +23,10 @@ def link_toggle_meaningful() -> bool:
   # offered wherever jetlink is checked out, except beside a chestnut, which runs the big
   # model itself; and always while the setting is on. Never gated on presence: with the
   # link off there is no gadget for a Jetson to enumerate
-  if link_mode() != "off":
+  mode = link_mode()
+  if mode == "wifi":
+    return False  # no pill for it, turned off over SSH
+  if mode != "off":
     return True
   return not ui_state.chestnut_present and ui_state.jetlink is not None
 

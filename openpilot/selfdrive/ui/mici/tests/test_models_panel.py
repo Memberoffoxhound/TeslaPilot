@@ -98,6 +98,11 @@ PROBE = textwrap.dedent('''
   lay._download_frame = -1
   lay._update_state()
   out["link_visible_no_chestnut"] = lay.link_toggle.is_visible
+  params.put("JetlinkLink", 3, block=True)
+  lay._download_frame = -1
+  lay._update_state()
+  lay.show_event()
+  out["link_visible_wifi"] = lay.link_toggle.is_visible
   print("RESULT" + json.dumps(out))
 ''')
 
@@ -121,3 +126,4 @@ def test_models_panel(tmp_path):
   assert out["queued"] == "aaa"
   assert out["slot_reset"] and out["sync_zeroed"]
   assert out["link_visible_no_chestnut"] is True
+  assert out["link_visible_wifi"] is False, "wifi is set over SSH and has no pill"

@@ -18,7 +18,7 @@ def ui(monkeypatch):
   return ui
 
 
-@pytest.mark.parametrize('stored,mode', [(0, 'off'), (1, 'usb'), (2, 'ios'), (7, 'off'), (None, 'off')])
+@pytest.mark.parametrize('stored,mode', [(0, 'off'), (1, 'usb'), (2, 'ios'), (3, 'wifi'), (7, 'off'), (None, 'off')])
 def test_link_mode(ui, stored, mode):
   ui.params['JetlinkLink'] = stored
   assert al.link_mode() == mode
@@ -30,6 +30,11 @@ def test_toggle_hidden_beside_a_chestnut(ui):
   assert not al.link_toggle_meaningful()
   ui.params['JetlinkLink'] = 2
   assert al.link_toggle_meaningful(), "a link left on can always be turned off"
+
+
+def test_toggle_hidden_for_wifi(ui):
+  ui.params['JetlinkLink'] = 3
+  assert not al.link_toggle_meaningful()
 
 
 def test_toggle_needs_jetlink(ui):

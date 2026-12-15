@@ -23,6 +23,13 @@ LINK_MODE_LABELS = {"off": "off", "usb": "usb", "ios": "iOS"}
 DS = custom.ModelManagerSP.DownloadStatus
 
 
+class _LinkToggle(BigMultiParamToggle):
+  def _load_value(self):
+    # wifi has no pill; the toggle is hidden then
+    if (self._params.get(self._param) or 0) < len(self._options):
+      super()._load_value()
+
+
 def _model_info() -> tuple[str, str, str]:
   # (active model, info header, info text): the active line names what drives,
   # and a notable big-model state takes the info pair
@@ -88,7 +95,7 @@ class ModelsLayoutMici(NavScroller):
     self.cancel_download_btn.set_click_callback(lambda: ui_state.params.remove("ModelManager_DownloadRef"))
 
     # follows the param; locked onroad like the model buttons: jetlink switches the link only parked
-    self.link_toggle = BigMultiParamToggle("jetlink", KEYS.link, [LINK_MODE_LABELS[m] for m in MODES],
+    self.link_toggle = _LinkToggle("jetlink", KEYS.link, [LINK_MODE_LABELS[m] for m in MODES],
                                            description="Runs big models on a computer or phone plugged into the comma.\n" +
                                                        "USB for a Mac, Jetson, Linux PC or Android. iOS for an iPhone or iPad.\n" +
                                                        "Turns off ADB. The small model drives until the big model is ready.")
