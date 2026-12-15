@@ -172,7 +172,7 @@ HOOK_NAMES = (*_Off.ANSWERS, 'reason')
 
 def default_big_model(chestnut: bool, jetlink) -> str:
   # an empty big-model slot runs jetlink's default without a chestnut, else the model manager's default
-  from openpilot.sunnypilot.models.model_name import DEFAULT_BIG_MODEL
+  from openpilot.sunnypilot.models.model_name import DEFAULT_BIG_MODEL, bundled_big_model_name
   if not chestnut and jetlink is not None and getattr(jetlink, 'default_model', None):
     return jetlink.default_model
-  return DEFAULT_BIG_MODEL
+  return bundled_big_model_name() if chestnut else DEFAULT_BIG_MODEL

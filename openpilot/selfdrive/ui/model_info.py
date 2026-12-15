@@ -37,7 +37,7 @@ def big_bundles():
 
 
 def default_model_name() -> str:
-  # an empty slot: the Default bundle for a chestnut, jetlink's default without one
+  # an empty slot: comma's bundled big model for a chestnut, jetlink's default without one
   return f"{jetlink_adapter.default_big_model(ui_state.chestnut_present, ui_state.jetlink)} (default)"
 
 
