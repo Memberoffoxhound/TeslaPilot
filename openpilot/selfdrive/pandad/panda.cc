@@ -20,14 +20,6 @@ Panda::Panda(std::string serial) {
   can_reset_communications();
 }
 
-bool Panda::connected() {
-  return handle->connected;
-}
-
-bool Panda::comms_healthy() {
-  return handle->comms_healthy;
-}
-
 std::string Panda::hw_serial() {
   return handle->hw_serial;
 }
@@ -40,8 +32,8 @@ void Panda::set_safety_model(cereal::CarParams::SafetyModel safety_model, uint16
   handle->control_write(0xdc, (uint16_t)safety_model, safety_param);
 }
 
-void Panda::set_alternative_experience(uint16_t alternative_experience) {
-  handle->control_write(0xdf, alternative_experience, 0);
+void Panda::set_alternative_experience(uint16_t alternative_experience, uint16_t safety_param_sp) {
+  handle->control_write(0xdf, alternative_experience, safety_param_sp);
 }
 
 std::string Panda::serial_read(int port_number) {
@@ -123,8 +115,8 @@ void Panda::set_power_saving(bool power_saving) {
 }
 
 
-void Panda::send_heartbeat(bool engaged) {
-  handle->control_write(0xf3, engaged, 0);
+void Panda::send_heartbeat(bool engaged, bool engaged_mads) {
+  handle->control_write(0xf3, engaged, engaged_mads);
 }
 
 
@@ -188,7 +180,7 @@ void Panda::pack_can_buffer(const capnp::List<cereal::CanData>::Reader &can_data
 
 void Panda::can_send(const capnp::List<cereal::CanData>::Reader &can_data_list) {
   pack_can_buffer(can_data_list, [=](uint8_t* data, size_t size) {
-    handle->bulk_write(3, data, size, 5);
+    handle->bulk_write(3, data, size);
   });
 }
 
@@ -197,9 +189,6 @@ bool Panda::can_receive(std::vector<can_frame>& out_vec) {
   assert(receive_buffer_size + RECV_SIZE <= sizeof(receive_buffer));
 
   int recv = handle->bulk_read(0x81, &receive_buffer[receive_buffer_size], RECV_SIZE);
-  if (!comms_healthy()) {
-    return false;
-  }
 
   if (PANDAD_MAXOUT) {
     static uint8_t junk[RECV_SIZE];

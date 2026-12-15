@@ -232,14 +232,6 @@ def download_one(oid, size):
       return dst
 
 
-def fetch_exclude():
-  # Honor .lfsconfig when local config has no exclusion, like Git LFS.
-  value = git("config", "--get", "lfs.fetchexclude", check=False).decode().strip()
-  if not value and (ROOT / ".lfsconfig").is_file():
-    value = git("config", "--file", str(ROOT / ".lfsconfig"), "--get", "lfs.fetchexclude", check=False).decode().strip()
-  return value
-
-
 def excluded(name, patterns):
   for pattern in filter(None, patterns.split(",")):
     pattern = pattern.strip().lstrip("/").rstrip("/")
@@ -288,7 +280,7 @@ def write_packets(source):
 
 
 def filter_process():
-  exclude = fetch_exclude()
+  exclude = git("config", "--get", "lfs.fetchexclude", check=False).decode().strip()
   list(read_packets(sys.stdin.buffer))
   write_packets((b"git-filter-server\n", b"version=2\n"))
   capabilities = {line.rstrip(b"\n") for line in read_packets(sys.stdin.buffer)}
@@ -395,7 +387,7 @@ def pull(exclude=None):
   install()
   found = pointers_for_index()
   if exclude is None:
-    exclude = fetch_exclude()
+    exclude = git("config", "--get", "lfs.fetchexclude", check=False).decode().strip()
   if exclude:
     found = {obj: kept for obj, paths in found.items() if (kept := [path for path in paths if not excluded(path, exclude)])}
   parallel(download_one, found)

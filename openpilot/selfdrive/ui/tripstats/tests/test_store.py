@@ -1,9 +1,9 @@
-"""tripstats store and UI hook: days, Sunday weeks, streaks, pruning, a bad param, the stale-clock guard,
-device-local days in more than one zone, and a drive ending by Park (Tesla) or by ignition (everything else)."""
+# tripstats store and UI hook: days, Sunday weeks, streaks, pruning, a bad param, the stale-clock guard,
+# device-local days in more than one zone, and a drive ending while stopped onroad or by ignition.
 import ast
 import json
 import types
-from datetime import date, datetime
+from datetime import datetime
 from pathlib import Path
 
 import pytest
@@ -72,17 +72,15 @@ def test_months_and_lifetime():
 
 # -- streaks --------------------------------------------------------------------------------
 
-def test_streak_current_and_best():
+def test_streak_best():
   d = fresh()
   for day in (1, 2, 3, 4, 5, 10, 11, 12):
     d = add(d, drv(), wall(2026, 10, day, 12))
   d = add(d, drv(e=0.5), wall(2026, 10, 13, 12))      # driven, not engaged: doesn't count
-  assert store.streaks(d["days"], date(2026, 10, 12)) == (3, 5)
-  assert store.streaks(d["days"], date(2026, 10, 13)) == (3, 5)   # nothing engaged yet today: yesterday's run
-  assert store.streaks(d["days"], date(2026, 10, 14)) == (0, 5)
+  assert store.longest_streak(d["days"]) == 5
   v = store.view(d, at=at(2026, 10, 13, 12))
-  assert v["streak_now"] == 3 and v["streak_days"] == 5          # the card / Statistics show the best ever
-  assert store.streaks({}, date(2026, 10, 1)) == (0, 0)
+  assert v["streak_days"] == 5          # the card / Statistics show the best ever
+  assert store.longest_streak({}) == 0
 
 
 def test_best_streak_outlives_pruning():
@@ -98,7 +96,7 @@ def test_best_streak_outlives_pruning():
 def test_drive_in_progress_counts_today_and_streak():
   d = add(fresh(), drv(), wall(2026, 10, 28, 12))
   v = store.view(d, [drv(m=2000.0, e=2000.0, best_m=1500.0)], at=at(2026, 10, 29, 9))
-  assert v["today_m"] == 2000 and v["streak_now"] == 2 and v["longest_m"] == 1500 and v["life_m"] == 3000
+  assert v["today_m"] == 2000 and v["streak_days"] == 2 and v["longest_m"] == 1500 and v["life_m"] == 3000
   assert "2026-10-29" not in d["days"]                             # view never writes the store
 
 
@@ -134,12 +132,11 @@ def test_missing_old_or_corrupt_param_starts_clean(tmp_path):
   store.view(d)                                                     # whatever survived renders
 
 
-def test_roundtrip_through_params_and_raw_file(tmp_path):
-  for known in (True, False):                                       # an older params library: raw file
-    p = Params(tmp_path, known)
-    d = add(fresh(), drv(), wall(2026, 10, 29, 12))
-    store.save(p, d)
-    assert store.load(p) == {**d, "open": []}
+def test_roundtrip_through_params(tmp_path):
+  p = Params(tmp_path)
+  d = add(fresh(), drv(), wall(2026, 10, 29, 12))
+  store.save(p, d)
+  assert store.load(p) == {**d, "open": []}
 
 
 # -- device-local days, any zone -----------------------------------------------------------
@@ -181,15 +178,8 @@ def test_dst_change_keeps_days_and_weeks(tz):
 # -- the UI hook: tick() over a fake ui_state ------------------------------------------------
 
 class Params:
-  def __init__(self, root, known=True):
-    self.root, self.known, self.d = root, known, {}
-
-  def get_param_path(self):
-    return str(self.root)
-
-  def check_key(self, key):
-    if not self.known:
-      raise KeyError(key)
+  def __init__(self, root):
+    self.root, self.d = root, {}
 
   def get(self, key, return_default=False):
     v = self.d.get(key)
@@ -211,7 +201,7 @@ class Params:
 
 
 class World:
-  """The UI process: a fake ui_state and clocks driving tripstats.tick()."""
+  # The UI process: a fake ui_state and clocks driving tripstats.tick().
 
   def __init__(self, monkeypatch, tmp_path, start=None, valid=True):
     self.mono = 100.0
@@ -228,7 +218,7 @@ class World:
     self.restart(monkeypatch)
 
   def restart(self, monkeypatch):
-    """A new UI process: nothing in memory, only the param."""
+    # A new UI process: nothing in memory, only the param.
     monkeypatch.setattr(ts, "live", ts.DriveRecorder())
     monkeypatch.setattr(ts, "_data", None)
     monkeypatch.setattr(ts, "_held", [])
@@ -256,7 +246,7 @@ class World:
 
 
 def test_ignition_path_card_at_offroad_edge_then_stored(monkeypatch, tmp_path):
-  """Any car with an ignition switch: started drops at ignition off; the card is due at that edge."""
+  # Any car with an ignition switch: started drops at ignition off; the card is due at that edge.
   w = World(monkeypatch, tmp_path)
   w.run(1, started=True)
   w.run(100, v=20.0, engaged=True)                     # 2000 m engaged
@@ -275,21 +265,20 @@ def test_ignition_path_card_at_offroad_edge_then_stored(monkeypatch, tmp_path):
   assert ts.due_summary(w.params) is None                       # once
 
 
-def test_tesla_park_path_card_at_park_while_still_onroad(monkeypatch, tmp_path):
-  """Tesla keeps ignition on in Park: started only drops when parkd's ParkOffroadState reaches PARKED
-  (hardwared's not_parked). The card is up at the first Park sample, while still onroad and stopped."""
+def test_card_while_stopped_onroad(monkeypatch, tmp_path):
+  # the card is due once stopped, while still onroad; the drive is stored only offroad
   w = World(monkeypatch, tmp_path)
   w.run(1, started=True)
   w.run(60, v=25.0, engaged=True)
-  w.run(1, v=0.0, engaged=False)                       # Park: stopped, ignition still on, still started
+  w.run(1, v=0.0, engaged=False)
   card = ts.due_summary(w.params)
   assert card is not None and card["m"] == pytest.approx(1500, rel=0.01)
   assert ts.view(w.params)["today_m"] == pytest.approx(card["m"], abs=0.1)
-  w.run(3)                                             # PARK_HOLD_S: still onroad, nothing stored, same numbers
+  w.run(3)
   assert w.stored()["days"] == {} and ts.view(w.params)["today_m"] == pytest.approx(card["m"], abs=0.1)
-  w.run(rc.MERGE_S + 0.2, started=False)               # parkd PARKED -> offroad the normal way -> stored
+  w.run(rc.MERGE_S + 0.2, started=False)
   assert w.stored()["days"]["2026-10-29"][0] == pytest.approx(card["m"], abs=0.1)
-  w.run(1, started=True)                               # R/D: back onroad, a new drive
+  w.run(1, started=True)
   w.run(10, v=10.0)
   assert ts.view(w.params)["today_m"] == pytest.approx(card["m"] + 100, rel=0.01)
 
@@ -331,23 +320,12 @@ def test_ui_restart_mid_drive_keeps_what_was_driven(monkeypatch, tmp_path):
   assert w.stored()["days"]["2026-10-29"][0] == pytest.approx(saved[0]["m"], abs=0.1)
 
 
-def test_web_gui_reads_the_same_numbers(monkeypatch, tmp_path):
-  stats = pytest.importorskip("openpilot.system.webgui.stats")   # a fork without the web GUI skips this
-  w = World(monkeypatch, tmp_path)
-  w.run(1, started=True)
-  w.run(ts.SAVE_S + 1, v=20.0, engaged=True)
-  monkeypatch.setattr("openpilot.common.params.Params", lambda: w.params)
-  out = stats._collect(str(tmp_path))
-  assert out["trips"]["today_m"] == pytest.approx(w.stored()["open"][0]["m"])
-  assert out["current"]["m"] == w.stored()["open"][0]["m"] and out["src"]["trips"].startswith("DriveSummaryLast")
-
-
 # -- portability ---------------------------------------------------------------------------
 
 def test_module_is_brand_free_and_light():
-  """No car brand, fork, raylib or hard-coded zone in the module; openpilot imports only from common and
-  itself, plus cereal (lazily) to read the GPS fix in tz.py."""
-  allowed = ("openpilot.common.params_compat", "openpilot.common.time_helpers", "openpilot.common.swaglog",
+  # No car brand, fork, raylib or hard-coded zone in the module; openpilot imports only from common and
+  # itself, plus cereal (lazily) to read the GPS fix in tz.py.
+  allowed = ("openpilot.common.constants", "openpilot.common.time_helpers", "openpilot.common.swaglog",
              "openpilot.selfdrive.ui.tripstats", "openpilot.selfdrive.ui.layouts.settings.common")  # theme: optional, in a try
   for f in sorted(PKG.glob("*.py")):
     tree = ast.parse(f.read_text())
@@ -359,5 +337,4 @@ def test_module_is_brand_free_and_light():
     code = ast.unparse(tree).lower()
     for word in ("tesla", "jetlink", "gear", "park", "chicago", "america/", "asia/", "europe/", "australia/"):
       assert word not in code, (f.name, word)
-  assert (PKG / "README.md").is_file()
 

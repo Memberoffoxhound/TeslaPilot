@@ -10,7 +10,6 @@ from openpilot.selfdrive.ui.onroad.augmented_road_view import AugmentedRoadView
 from openpilot.selfdrive.ui.ui_state import device, ui_state
 from openpilot.selfdrive.ui.layouts.onboarding import OnboardingWindow
 from openpilot.selfdrive.ui.body.layouts.onroad import BodyLayout
-from openpilot.selfdrive.ui.fingerprint_prompt import FingerprintPrompt
 
 
 class MainState(IntEnum):
@@ -27,15 +26,15 @@ class MainLayout(Widget):
 
     self._sidebar = Sidebar()
     self._current_mode = MainState.HOME
-    self._fingerprint = FingerprintPrompt(self)
     self._prev_onroad = False
 
     # Initialize layouts
     self._home_layout = HomeLayout()
     self._home_body_layout = BodyLayout()
+    self._settings_layout = SettingsLayout()
     self._layouts: dict[MainState, Widget] = {
       MainState.HOME: self._home_layout,
-      MainState.SETTINGS: SettingsLayout(),
+      MainState.SETTINGS: self._settings_layout,
       MainState.ONROAD: AugmentedRoadView(),
     }
 
@@ -52,12 +51,6 @@ class MainLayout(Widget):
     if not self._onboarding_window.completed:
       gui_app.push_widget(self._onboarding_window)
 
-    gui_app.add_nav_stack_tick(self._fingerprint_tick)
-
-  def _fingerprint_tick(self):
-    if not gui_app.widget_in_stack(self._onboarding_window):
-      self._fingerprint.tick()
-
   def _render(self, _):
     self._handle_onroad_transition()
     self._render_main_content()
@@ -66,8 +59,8 @@ class MainLayout(Widget):
     self._sidebar.set_callbacks(on_settings=self._on_settings_clicked,
                                 on_flag=self._on_bookmark_clicked,
                                 open_settings=lambda: self.open_settings(PanelType.TOGGLES))
-    self._layouts[MainState.HOME]._setup_widget.set_open_settings_callback(lambda: self.open_settings(PanelType.FIREHOSE))
-    self._layouts[MainState.SETTINGS].set_callbacks(on_close=self._set_mode_for_state)
+    self._home_layout._setup_widget.set_open_settings_callback(lambda: self.open_settings(PanelType.FIREHOSE))
+    self._settings_layout.set_callbacks(on_close=self._set_mode_for_state)
 
     for layout in (self._layouts[MainState.ONROAD], self._home_body_layout):
       layout.set_click_callback(self._on_onroad_clicked)
@@ -110,7 +103,7 @@ class MainLayout(Widget):
       self._layouts[self._current_mode].show_event()
 
   def open_settings(self, panel_type: PanelType):
-    self._layouts[MainState.SETTINGS].set_current_panel(panel_type)
+    self._settings_layout.set_current_panel(panel_type)
     self._set_current_layout(MainState.SETTINGS)
     self._sidebar.set_visible(False)
 

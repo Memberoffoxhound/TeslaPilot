@@ -27,8 +27,8 @@ inline static std::unordered_map<std::string, ParamKeyAttributes> keys = {
     {"CarParamsPrevRoute", {PERSISTENT, BYTES}},
     {"CompletedTrainingVersion", {PERSISTENT, STRING, "0"}},
     {"ControlsReady", {CLEAR_ON_MANAGER_START | CLEAR_ON_ONROAD_TRANSITION | CLEAR_ON_OFFROAD_TRANSITION, BOOL}},
-    {"CustomOnroadUi", {PERSISTENT, INT, "0"}},  // 0 = stock onroad HUD; 1 = custom (compass, etc)
-    {"CompassSize", {PERSISTENT, INT, "0"}},  // 0 = small (60px left); 1 = large (90px top-right)
+    {"CustomOnroadUi", {PERSISTENT, INT, "0"}},
+    {"CompassSize", {PERSISTENT, INT, "0"}},
     {"CurrentBootlog", {PERSISTENT, STRING}},
     {"CurrentRoute", {CLEAR_ON_MANAGER_START | CLEAR_ON_ONROAD_TRANSITION, STRING}},
     {"DisableDriverCameraIR", {CLEAR_ON_MANAGER_START | CLEAR_ON_ONROAD_TRANSITION, BOOL}},
@@ -69,7 +69,7 @@ inline static std::unordered_map<std::string, ParamKeyAttributes> keys = {
     {"IsReleaseBranch", {CLEAR_ON_MANAGER_START, BOOL}},
     {"IsTestedBranch", {CLEAR_ON_MANAGER_START, BOOL}},
     {"JoystickDebugMode", {CLEAR_ON_MANAGER_START | CLEAR_ON_OFFROAD_TRANSITION, BOOL}},
-    {"LaneColor", {PERSISTENT, INT, "1"}},  // 0 = Openpilot green; 1 = Tesla Autopilot blue (lanes + HUD chrome)
+    {"LaneColor", {PERSISTENT, INT, "1"}},
     {"LanguageSetting", {PERSISTENT, STRING, "en"}},
     {"LastAthenaPingTime", {CLEAR_ON_MANAGER_START, INT}},
     {"LastGPSPosition", {PERSISTENT, BYTES}},
@@ -124,7 +124,7 @@ inline static std::unordered_map<std::string, ParamKeyAttributes> keys = {
     {"RecordFront", {PERSISTENT, BOOL}},
     {"RecordFrontLock", {PERSISTENT, BOOL}},  // for the internal fleet
     {"SecOCKey", {PERSISTENT | DONT_LOG, STRING}},
-    {"SetSpeedAssist", {PERSISTENT, BOOL, "0"}},
+    {"Notifications", {PERSISTENT, JSON}},
     {"ShowDebugInfo", {PERSISTENT, BOOL}},
     {"RouteCount", {PERSISTENT, INT, "0"}},
     {"SnoozeUpdate", {CLEAR_ON_MANAGER_START | CLEAR_ON_OFFROAD_TRANSITION, BOOL}},
@@ -143,32 +143,35 @@ inline static std::unordered_map<std::string, ParamKeyAttributes> keys = {
     {"UpdaterLastFetchTime", {PERSISTENT, TIME}},
     {"UptimeOffroad", {PERSISTENT, FLOAT, "0.0"}},
     {"UptimeOnroad", {PERSISTENT, FLOAT, "0.0"}},
-    {"TeslaStepAside", {PERSISTENT, BOOL, "1"}},  // step aside (noOutput, relay open) while Tesla Autosteer/FSD is selected or active
-    {"TeslaSession", {CLEAR_ON_MANAGER_START | CLEAR_ON_IGNITION_ON, BOOL}},
-    {"TeslaSteppedAside", {CLEAR_ON_MANAGER_START | CLEAR_ON_IGNITION_ON, BOOL}},  // card: this drive is stepped aside
-    // ParkOffroad also sets DriveSummary; see PORTING.md.
-    {"ParkOffroad", {PERSISTENT, BOOL, "0"}},  // go offroad after Park is held 3 s; back onroad on R/D
-    {"ParkOffroadState", {CLEAR_ON_MANAGER_START, INT, "0"}},  // parkd: 0 none, 1 parking, 2 parked offroad (no ignition-on clear: parkd owns it)
-    {"DriveSummary", {PERSISTENT, BOOL, "0"}},  // trip summary card
-    {"DriveSummaryLast", {PERSISTENT, JSON}},  // ui tripstats store: 400 days of totals, lifetime, last drive; see selfdrive/ui/tripstats
-    {"Timezone", {PERSISTENT, STRING}},  // IANA zone at LastGPSPosition, for trip stats days; see selfdrive/ui/tripstats/tz.py
+    {"TeslaStepAside", {PERSISTENT, BOOL, "1"}},
+    {"TeslaSteppedAside", {CLEAR_ON_MANAGER_START | CLEAR_ON_IGNITION_ON, BOOL}},
+    {"DriveSummary", {PERSISTENT, BOOL, "0"}},
+    {"DriveSummaryLast", {PERSISTENT, JSON}},
+    {"Timezone", {PERSISTENT, STRING}},
     {"ChestnutActive", {CLEAR_ON_MANAGER_START | CLEAR_ON_OFFROAD_TRANSITION | CLEAR_ON_IGNITION_ON, BOOL}},
     {"ChestnutLoading", {CLEAR_ON_MANAGER_START | CLEAR_ON_OFFROAD_TRANSITION | CLEAR_ON_IGNITION_ON, BOOL}},
-    // Jetlink (zoompilot/jetlink): an iPhone / Jetson / Mac runs the large model.
-    // See openpilot/selfdrive/jetlink_adapter/. JetlinkLink: 0 off, 1 usb, 2 ios.
-    // JetlinkChargePhone: kept for jetlink KEYS (default off); no UI toggle (zoompilot).
     {"AcceleratorProgress", {CLEAR_ON_MANAGER_START, JSON}},
-    {"JetlinkLink", {PERSISTENT, INT, "0"}},
+    {"JetlinkLink", {PERSISTENT, INT, "0"}},  // 0 off, 1 usb, 2 ios, 3 wifi
     {"JetlinkSpec", {PERSISTENT, JSON}},
     {"JetlinkChargePhone", {PERSISTENT, BOOL, "0"}},
-    // hardwared reports an enabled but unavailable accelerator.
     {"Offroad_AcceleratorUnavailable", {CLEAR_ON_MANAGER_START, JSON}},
-    // Model manager: jetlink keys.big_model / keys.catalog / keys.select.
     {"ModelManager_ActiveBundleChestnut", {PERSISTENT, JSON}},
     {"ModelManager_ModelsCache_Chestnut", {PERSISTENT, JSON}},
-    {"ModelManager_LastSyncTime_Chestnut", {CLEAR_ON_MANAGER_START, INT, "0"}},
-    {"ModelManager_DownloadRef", {CLEAR_ON_MANAGER_START, STRING}},
-    {"ModelManager_Status", {CLEAR_ON_MANAGER_START, JSON}},
+    {"ModelManager_LastSyncTime_Chestnut", {CLEAR_ON_MANAGER_START | CLEAR_ON_OFFROAD_TRANSITION, INT, "0"}},
+    {"ModelManager_DownloadRef", {CLEAR_ON_MANAGER_START | CLEAR_ON_ONROAD_TRANSITION, STRING}},
+    {"ModelManager_ClearCache", {CLEAR_ON_MANAGER_START, BOOL}},
+    {"ModelManager_CarryOver", {PERSISTENT, JSON}},
+    {"ChestnutSeen", {PERSISTENT, BOOL}},
+    {"Offroad_ChestnutModelDownloading", {CLEAR_ON_MANAGER_START, JSON}},
+    {"Offroad_ChestnutModelMissing", {CLEAR_ON_MANAGER_START, JSON}},
     {"ChestnutRetry", {CLEAR_ON_MANAGER_START | CLEAR_ON_IGNITION_ON, BOOL}},
+    // MADS, ported from sunnypilot, see LICENSE.sunnypilot
+    {"CarParamsSP", {CLEAR_ON_MANAGER_START | CLEAR_ON_ONROAD_TRANSITION, BYTES}},
+    {"CarParamsSPPersistent", {PERSISTENT, BYTES}},
+    {"Mads", {PERSISTENT, BOOL, "0"}},
+    {"MadsMainCruiseAllowed", {PERSISTENT, BOOL, "1"}},
+    {"MadsSteeringMode", {PERSISTENT, INT, "0"}},
+    {"MadsUnifiedEngagementMode", {PERSISTENT, BOOL, "1"}},
+    {"TeslaMadsScreenButton", {PERSISTENT, INT, "0"}},
     {"Version", {PERSISTENT, STRING}},
 };

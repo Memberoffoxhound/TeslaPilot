@@ -1,6 +1,9 @@
-"""Pure formatting for the drive summary card: show rule, stat columns, timeline runs, accent color."""
+# Pure formatting for the drive summary card: show rule, stat columns, timeline runs, accent color.
 from __future__ import annotations
 
+import itertools
+
+from openpilot.common.constants import CV
 from openpilot.selfdrive.ui.tripstats.recorder import CODES, MANUAL
 from openpilot.selfdrive.ui.tripstats.store import engaged_pct
 
@@ -11,33 +14,33 @@ COMMA_GREEN = (0x17, 0x86, 0x45)   # comma connect's engagedGreen, same as the t
 
 
 def eligible(drive: dict | None) -> bool:
-  """Long enough for a card: >= 0.1 mi and >= 30 s."""
+  # Long enough for a card: >= 0.1 mi and >= 30 s.
   return bool(drive) and float(drive.get("m") or 0) >= MIN_SHOW_M and float(drive.get("dur") or 0) >= MIN_SHOW_S
 
 
 def fmt_dist(meters: float, metric: bool) -> tuple[str, str]:
-  d = meters / 1000.0 if metric else meters / 1609.344
+  d = meters / 1000.0 if metric else meters * CV.METER_TO_MILE
   return (f"{d:.1f}" if d < 9.95 else f"{int(round(d))}"), ("km" if metric else "mi")
 
 
 def card_columns(drive: dict, streak_days: int, metric: bool) -> list[tuple[str, str, str]]:
-  """(value, unit, label) columns; the last (best stretch) is dropped by the card if it doesn't fit."""
+  # (value, unit, label) columns; the last (day streak) is dropped by the card if it doesn't fit.
   m, e, best = float(drive.get("m") or 0), float(drive.get("e") or 0), float(drive.get("best_m") or 0)
   dv, du = fmt_dist(m, metric)
   bv, bu = fmt_dist(best, metric)
   return [(dv, du, "driven"), (str(engaged_pct(e, m)), "%", "engaged"),
-          (str(int(streak_days)), "", "day streak"), (bv, bu, "best stretch")]
+          (bv, bu, "streak"), (str(int(streak_days)), "", "day streak")]
 
 
 def column_slots(cols, avail: float, value_w, label_w, gap: float = COL_GAP) -> list[tuple[float, float, float]]:
-  """[(center x, value width, label width)] in equal slots of avail / n. Trailing columns drop
-  (never below 3) while neighbors would come closer than gap or an edge column would overflow."""
+  # [(center x, value width, label width)] in equal slots of avail / n. Trailing columns drop
+  # (never below 3) while neighbors would come closer than gap or an edge column would overflow.
   widths = [(value_w(v, u), label_w(lbl)) for v, u, lbl in cols]
 
   def fits(n: int) -> bool:
     slot = avail / n
     ws = [max(vw, lw) for vw, lw in widths[:n]]
-    return (all((a + b) / 2 + gap <= slot for a, b in zip(ws, ws[1:], strict=False)) and
+    return (all((a + b) / 2 + gap <= slot for a, b in itertools.pairwise(ws)) and
             ws[0] <= slot and ws[-1] <= slot)
 
   n = len(cols)
@@ -48,7 +51,7 @@ def column_slots(cols, avail: float, value_w, label_w, gap: float = COL_GAP) -> 
 
 
 def timeline_runs(codes: str) -> list[tuple[int, int, int]]:
-  """Run-length (status, start, length) over the bucket codes."""
+  # Run-length (status, start, length) over the bucket codes.
   runs: list[tuple[int, int, int]] = []
   for i, ch in enumerate(codes):
     st = CODES.find(ch)
@@ -61,8 +64,8 @@ def timeline_runs(codes: str) -> list[tuple[int, int, int]]:
 
 
 def accent_rgb() -> tuple[int, int, int]:
-  """The fork's theme color (read live, so a theme change shows on the next frame).
-  The stock openpilot theme, or no theme manager, uses comma green to match the timeline."""
+  # The fork's theme color, cached in ui_state, so a theme change shows within 200 ms.
+  # The stock openpilot theme, or no theme manager, uses comma green to match the timeline.
   try:
     from openpilot.selfdrive.ui.layouts.settings.common import theme_rgb, THEME_OPENPILOT_RGB
     rgb = tuple(theme_rgb())

@@ -111,7 +111,10 @@ class ManagerProcess(ABC):
       return
 
     cloudlog.info(f"sending signal {sig} to {self.name}")
-    os.kill(self.proc.pid, sig)
+    if os.getpgid(self.proc.pid) == self.proc.pid:
+      os.killpg(self.proc.pid, sig)
+    else:
+      os.kill(self.proc.pid, sig)
 
   def get_process_state_msg(self):
     state = log.ManagerState.ProcessState.new_message()
@@ -125,6 +128,8 @@ class ManagerProcess(ABC):
 
 
 class NativeProcess(ManagerProcess):
+  launcher: Callable[..., None]
+
   def __init__(self, name, cwd, cmdline, should_run, enabled=True):
     self.name = name
     self.cwd = cwd
@@ -149,6 +154,8 @@ class NativeProcess(ManagerProcess):
 
 
 class PythonProcess(ManagerProcess):
+  launcher: Callable[..., None]
+
   def __init__(self, name, module, should_run, enabled=True):
     self.name = name
     self.module = module
@@ -171,12 +178,7 @@ class PythonProcess(ManagerProcess):
 
 
 class RestartingPythonProcess(PythonProcess):
-  """A PythonProcess that manager starts again after it dies (ported from
-  zoompilot's sunnypilot/system/manager/processes.py, for jetlinkd).
-
-  PythonProcess.start() leaves a proc that has exited in place for good. One
-  that dies within QUICK_DEATH of its start backs off BACKOFF, doubling to
-  BACKOFF_MAX, so an import error never forks manager twice a second."""
+  # a death within QUICK_DEATH of starting backs off, doubling up to BACKOFF_MAX
   QUICK_DEATH = 10.0
   BACKOFF = 10.0
   BACKOFF_MAX = 300.0
@@ -187,11 +189,8 @@ class RestartingPythonProcess(PythonProcess):
     self.backoff = 0.0
     self.next_start = 0.0
 
-  def now(self) -> float:
-    return time.monotonic()
-
   def start(self) -> None:
-    now = self.now()
+    now = time.monotonic()
     if self.proc is not None and self.proc.exitcode is not None:
       if now - self.started_at < self.QUICK_DEATH:
         self.backoff = min(self.BACKOFF_MAX, 2 * self.backoff or self.BACKOFF)
@@ -199,7 +198,7 @@ class RestartingPythonProcess(PythonProcess):
         cloudlog.warning(f"{self.name} died {now - self.started_at:.1f} s after it started, starting it again in {self.backoff:.0f} s")
       else:
         self.backoff = 0.0
-      self.stop()  # reaps it, logs the exit code and clears proc
+      self.stop()
     if self.proc is None:
       if now < self.next_start:
         return
@@ -210,16 +209,13 @@ class RestartingPythonProcess(PythonProcess):
 class DaemonProcess(ManagerProcess):
   """Python process that has to stay running across manager restart.
   This is used for athena so you don't lose SSH access when restarting manager."""
-  def __init__(self, name, module, param_name, enabled=True):
+  def __init__(self, name, module, param_name, should_run, enabled=True):
     self.name = name
     self.module = module
     self.param_name = param_name
     self.enabled = enabled
     self.params = None
-
-  @staticmethod
-  def should_run(started, params, CP):
-    return True
+    self.should_run = should_run
 
   def start(self) -> None:
     if self.params is None:
@@ -242,7 +238,7 @@ class DaemonProcess(ManagerProcess):
                                stdin=open('/dev/null'),
                                stdout=open('/dev/null', 'w'),
                                stderr=open('/dev/null', 'w'),
-                               preexec_fn=os.setpgrp)
+                               process_group=0)
 
     self.params.put(self.param_name, proc.pid, block=True)
 

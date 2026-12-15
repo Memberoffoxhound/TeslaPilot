@@ -1,7 +1,4 @@
-"""Highland's Jetlink adapter: matches zoompilot develop's thin Stock/Hooks
-module (API 4). Off means off, conformance, and the interface jetlink holds
-the adapter to.
-"""
+# off means off, conformance, and the interface jetlink holds the adapter to
 import importlib
 import re
 import subprocess
@@ -10,6 +7,8 @@ from pathlib import Path
 
 import pytest
 
+from openpilot.conftest import setup_params_root
+
 from openpilot.selfdrive import jetlink_adapter as ja
 
 ROOT = Path(__file__).resolve().parents[4]
@@ -17,10 +16,8 @@ ROOT = Path(__file__).resolve().parents[4]
 
 @pytest.fixture(autouse=True)
 def params_root(tmp_path, monkeypatch):
-  monkeypatch.setenv('PARAMS_ROOT', str(tmp_path))
-  monkeypatch.delenv('OPENPILOT_PREFIX', raising=False)
   ja._hooks = None
-  return tmp_path / 'd'
+  return setup_params_root(tmp_path, monkeypatch)
 
 
 def _write_link(params_root, index: int):
@@ -37,9 +34,14 @@ def test_top_level_is_stdlib_only():
 
 def test_link_on_reads_the_file(params_root):
   assert not ja.link_on()
-  _write_link(params_root, 1)
+  _write_link(params_root, ja.USB)
   assert ja.link_on()
-  _write_link(params_root, 0)
+  # wifi is on, but leaves the USB port free
+  _write_link(params_root, ja.WIFI)
+  assert ja.link_on()
+  _write_link(params_root, ja.WIFI + 1)
+  assert not ja.link_on()
+  _write_link(params_root, ja.OFF)
   assert not ja.link_on()
 
 
@@ -50,21 +52,18 @@ def test_off_answers_as_the_link_off(params_root):
   assert ja.prepare(False) is False
   small = object()
   assert ja.attach(small, small, 1344, 760) is small
-  # zoompilot: status() may return a Status with enabled=False when Hooks bind
   status = ja.status()
   assert status is None or getattr(status, 'enabled', None) is False
   assert ja.reason() is None
-  # Hooks.swap_events builds a tracker even with the link off (BINDS); Off answers None
   swaps = ja.swap_events(0.01)
   assert swaps is None or type(swaps).__name__ == 'SwapTracker'
   assert ja.shutdown_step(False) is False and ja.shutdown_step(True, 'test') is True
   assert ja.handed_over(small) is False and ja.state(small) == 'none'
-  # lists_big_models binds with the link off (no chestnut => True)
   assert isinstance(ja.lists_big_models(), bool)
 
 
 def test_chestnut_wins(params_root):
-  _write_link(params_root, 2)
+  _write_link(params_root, ja.IOS)
   assert ja.prepare(True) is False
 
 
@@ -72,7 +71,9 @@ def test_api_and_modes_match_jetlink():
   jl = pytest.importorskip('jetlink.openpilot')
   from jetlink.openpilot import interface
   assert jl.API == ja.API == 4
-  assert interface.MODES == ja.MODES
+  # jetlink adds wifi after these, set over SSH only
+  assert interface.MODES == (*ja.MODES, 'wifi')
+  assert interface.MODES.index('wifi') == ja.WIFI
 
 
 def test_conformance():
@@ -122,7 +123,7 @@ def test_keys_declared():
   declared = set(re.findall(r'\{"(\w+)",', header))
   wanted = {k for k in ja.KEYS if k}
   assert wanted <= declared, wanted - declared
-  assert 'JetlinkModelPointers' not in declared  # dropped with API 4 / zoompilot
+  assert 'JetlinkModelPointers' not in declared
 
 
 def test_manager_registers_jetlinkd():
@@ -143,12 +144,25 @@ def test_launch_draws_nothing_from_the_port_from_boot():
   assert src.index('ln -sfn jetlink_repo/jetlink jetlink') < src.index(line) < src.index('agnos_init\n  fi')
 
 
-@pytest.mark.parametrize('cable,link,counted', [(False, False, False), (True, False, True), (True, True, False)])
-def test_the_cable_counts_only_with_the_link_off(monkeypatch, cable, link, counted):
+@pytest.mark.parametrize('cable,link,counted', [(False, ja.OFF, False), (True, ja.OFF, True), (True, None, True),
+                                               (True, ja.USB, False), (True, ja.IOS, False),
+                                               (True, ja.WIFI, True), (True, ja.WIFI + 1, True)])
+def test_the_cable_counts_unless_the_link_holds_the_port(params_root, monkeypatch, cable, link, counted):
   from openpilot.common.hardware import usb
   monkeypatch.setattr(usb, 'cable_connected', lambda: cable)
-  monkeypatch.setattr(ja, 'link_on', lambda: link)
+  monkeypatch.setattr(usb, 'usb_host_connected', lambda: False)
+  if link is None:
+    (params_root / 'JetlinkLink').unlink(missing_ok=True)  # never set
+  else:
+    _write_link(params_root, link)
   assert ja.chestnut_cable() is counted
+
+
+def test_a_usb_host_is_never_a_chestnut_cable(params_root, monkeypatch):
+  from openpilot.common.hardware import usb
+  monkeypatch.setattr(usb, 'usb_host_connected', lambda: True)
+  _write_link(params_root, ja.OFF)
+  assert ja.chestnut_cable(True) is False
 
 
 def test_modeld_asks_the_adapter_about_the_cable():
@@ -156,11 +170,10 @@ def test_modeld_asks_the_adapter_about_the_cable():
   source = (Path(BASEDIR) / 'openpilot/selfdrive/modeld/modeld.py').read_text()
   assert 'jetlink_adapter.chestnut_cable()' in source
   assert 'cable_connected' not in source
-  # zoompilot style: module-level prepare/attach hooks
   assert 'jetlink_adapter.prepare(' in source
   assert 'jetlink_adapter.attach(' in source
 
 
-def test_select_is_the_model_managers_queue():
-  from openpilot.selfdrive import modelmanager as mm
-  assert ja.KEYS.select == mm.DOWNLOAD_REF
+def test_picker_keys_removed():
+  header = (ROOT / 'openpilot/common/params_keys.h').read_text()
+  assert '"AcceleratorDevice"' not in header and '"AcceleratorAck"' not in header

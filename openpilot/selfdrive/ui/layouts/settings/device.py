@@ -7,8 +7,7 @@ from openpilot.common.params import Params
 from openpilot.common.swaglog import cloudlog
 from openpilot.selfdrive.ui.onroad.cabin_camera_dialog import CabinCameraDialog
 from openpilot.selfdrive.ui.ui_state import ui_state
-from openpilot.selfdrive.ui.layouts.settings.common import calib_button_value
-from openpilot.selfdrive.ui.layouts.onboarding import TrainingGuide
+from openpilot.selfdrive.ui.layouts.training_guide import TrainingGuide
 from openpilot.selfdrive.ui.widgets.pairing_dialog import PairingDialog
 from openpilot.system.ui.lib.application import FontWeight, gui_app
 from openpilot.system.ui.lib.multilang import multilang, tr, tr_noop
@@ -50,7 +49,6 @@ class DeviceLayout(Widget):
     self._reset_calib_btn = button_item(lambda: tr("Reset Calibration"), lambda: tr("RESET"), lambda: tr(DESCRIPTIONS['reset_calibration']),
                                         callback=self._reset_calibration_prompt)
     self._reset_calib_btn.set_description_opened_callback(self._update_calib_description)
-    self._reset_calib_btn.action_item.set_value(lambda: calib_button_value(self._params))
 
     self._power_off_btn = dual_button_item(lambda: tr("Reboot"), lambda: tr("Power Off"),
                                            left_callback=self._reboot_prompt, right_callback=self._power_off_prompt)
@@ -76,6 +74,7 @@ class DeviceLayout(Widget):
   def show_event(self):
     super().show_event()
     self._scroller.show_event()
+    ui_state.prime_state.start_onroad_fetch_window()
 
   def _render(self, rect):
     self._scroller.render(rect)
@@ -121,13 +120,10 @@ class DeviceLayout(Widget):
         calib = messaging.log_from_bytes(calib_bytes, log.Event).extrinsicsCalibration
 
         if calib.calStatus != log.ExtrinsicsCalibration.Status.uncalibrated:
-          roll = math.degrees(calib.rpyCalib[0])
           pitch = math.degrees(calib.rpyCalib[1])
           yaw = math.degrees(calib.rpyCalib[2])
-          desc += tr(" Your device is pointed {:.1f}° {}, {:.1f}° {}, roll {:.1f}° {}.").format(
-            abs(pitch), tr("down") if pitch > 0 else tr("up"),
-            abs(yaw), tr("left") if yaw > 0 else tr("right"),
-            abs(roll), tr("cw") if roll > 0 else tr("ccw"))
+          desc += tr(" Your device is pointed {:.1f}° {} and {:.1f}° {}.").format(abs(pitch), tr("down") if pitch > 0 else tr("up"),
+                                                                                  abs(yaw), tr("left") if yaw > 0 else tr("right"))
       except Exception:
         cloudlog.exception("invalid CalibrationParams")
 

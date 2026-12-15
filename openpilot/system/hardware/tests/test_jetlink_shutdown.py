@@ -1,10 +1,12 @@
-"""hardwared's Jetlink lines (jetlink_power.py): the accelerator's power-off
-on shutdown, the startup block while it runs, and the offroad alert."""
+# hardwared's Jetlink lines (jetlink_power.py): the accelerator's power-off
+# on shutdown, the startup block while it runs, and the offroad alert.
 import json
 import re
 from pathlib import Path
 
 import pytest
+
+from openpilot.conftest import setup_params_root
 
 from openpilot.selfdrive import jetlink_adapter as ja
 from openpilot.system.hardware import jetlink_power as jp
@@ -14,15 +16,13 @@ ROOT = Path(__file__).resolve().parents[4]
 
 @pytest.fixture(autouse=True)
 def params_root(tmp_path, monkeypatch):
-  monkeypatch.setenv('PARAMS_ROOT', str(tmp_path))
-  monkeypatch.delenv('OPENPILOT_PREFIX', raising=False)
   # zoompilot: SHUTDOWN_REQUEST lives in jetlink.comma.gadget, not the adapter
   try:
     import jetlink.comma.gadget as gadget
     monkeypatch.setattr(gadget, 'SHUTDOWN_REQUEST', tmp_path / 'no-request')
   except Exception:
     pass
-  return tmp_path / 'd'
+  return setup_params_root(tmp_path, monkeypatch)
 
 
 class Clock:
@@ -91,7 +91,7 @@ def test_alert_says_why_and_never_raises(monkeypatch):
 
 def test_hardwared_carries_the_lines():
   src = (ROOT / 'openpilot/system/hardware/hardwared.py').read_text()
-  assert 'jetlink_power.alerts(set_offroad_alert_if_changed)' in src
+  assert 'jetlink_power.alerts(set_offroad_alert_if_changed, msg.deviceState)' in src
   assert 'startup_conditions["not_powering_off"] = not jetlink_power.powering_off' in src
   assert re.search(r'if jetlink_power\.shutdown_ready\(power_monitor\.should_shutdown\(.*\), off_ts\):\n\s+params\.put_bool\("DoShutdown"', src)
 

@@ -1,4 +1,4 @@
-"""LongModeBadge: make-based stock icon + OEM label; comma+LONG when OP long."""
+# LongModeBadge: make-based stock icon + OEM label; comma+LONG when OP long.
 import json
 import os
 import subprocess
@@ -22,7 +22,7 @@ PROBE = textwrap.dedent('''
 
   out_dir = Path(sys.argv[1]) if len(sys.argv) > 1 else None
   params = Params()
-  for k, v in {"Version": "0.11.23", "GitBranch": "Highland-Dev-sweep",
+  for k, v in {"Version": "1.0", "GitBranch": "test-branch",
                "GitCommit": "deadbeef", "GitCommitDate": "'0 2026'"}.items():
     params.put(k, v, block=True)
 
@@ -33,7 +33,7 @@ PROBE = textwrap.dedent('''
     updated = {}
   ui = SimpleNamespace(started=False, is_metric=False, params=params, status=UIStatus.DISENGAGED, engaged=False,
                        has_longitudinal_control=False, usb_connected=False, usb_unknown=False, chestnut_state=CS.NONE,
-                       recording_audio=False, is_body=False, CP=None,
+                       recording_audio=False, is_body=False, CP=None, mads_enabled=False,
                        sm=SM({"deviceState": SimpleNamespace(networkType=log.DeviceState.NetworkType.wifi,
                                                              networkStrength=SimpleNamespace(raw=3))}))
   mod = types.ModuleType("openpilot.selfdrive.ui.ui_state")

@@ -27,6 +27,7 @@ _services: dict[str, tuple] = {
   "deviceState": (True, 2., 1),
   "chestnutState": (True, 10., 1),
   "chestnutGpuState": (False, 10.),
+  "modelManagerSP": (False, 1., 1, QueueSize.BIG),
   "touch": (True, 20., 1),
   "can": (True, 100., 2053, QueueSize.BIG),  # decimation gives ~3 msgs in a full segment
   "controlsState": (True, 100., 10, QueueSize.MEDIUM),
@@ -94,6 +95,11 @@ _services: dict[str, tuple] = {
   "livestreamWideRoadEncodeData": (False, 20., None, QueueSize.MEDIUM),
   "livestreamNarrowRoadEncodeData": (False, 20., None, QueueSize.MEDIUM),
   "livestreamCabinEncodeData": (False, 20., None, QueueSize.MEDIUM),
+  # MADS
+  "selfdriveStateSP": (True, 100., 10),
+  "onroadEventsSP": (True, 1., 1),
+  "carParamsSP": (True, 0.02, 1),
+
   "customReservedRawData0": (True, 0.),
 }
 SERVICE_LIST = {name: Service(*vals) for

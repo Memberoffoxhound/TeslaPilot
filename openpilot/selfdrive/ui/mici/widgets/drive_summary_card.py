@@ -1,13 +1,11 @@
-"""Trip summary card (DriveSummary): the onroad page's content while the car is parked or off.
-
-begin() when a trip ends: it slides in over ENTER_S and stays the onroad page's content until
-clear() (the next drive), so swiping back from home shows it again. update() returns True once,
-SHOW_S after begin, if it's still in view: time for the stock scroll to home.
-
-Numbers from tripstats.view(): Day / Week include this trip.
-"""
+# Trip summary card (DriveSummary): the onroad page's content in Park or offroad.
+# begin() when a trip ends: it slides in over ENTER_S and stays the onroad page's content until
+# clear() (the next drive), so swiping back from home shows it again. update() returns True once,
+# SHOW_S after begin, if it's still in view: time for the stock scroll to home.
+# Numbers from tripstats.view(): Day / Week include this trip.
 from __future__ import annotations
 
+import itertools
 import time
 
 import raylib_nb as rl
@@ -77,11 +75,11 @@ class DriveSummaryCard:
     self._slots_w = -1.0
     self._runs: list[tuple[int, int, int]] = []
     self._n_buckets = 0
-    self._today = ("Day", "")
-    self._week = ("Week", "")
+    self._today = ("day", "")
+    self._week = ("week", "")
 
   def begin(self, last: bool = False) -> bool:
-    """The trip just ended (last: the stored trip whose card never came up): True if the card is up."""
+    # The trip just ended (last: the stored trip whose card never came up): True if the card is up.
     try:
       params = ui_state.params
       drive = ts.missed_trip(params) if last else ts.due_summary(params)
@@ -119,11 +117,11 @@ class DriveSummaryCard:
     self._slots_w = -1.0
     tl = str(drive.get("tl") or "")
     self._runs, self._n_buckets = tc.timeline_runs(tl), len(tl)
-    self._today = ("Day", fmt_trip(st["today_m"], st["today_e"], metric))
-    self._week = ("Week", fmt_trip(st["week_m"], st["week_e"], metric))
+    self._today = ("day", fmt_trip(st["today_m"], st["today_e"], metric))
+    self._week = ("week", fmt_trip(st["week_m"], st["week_e"], metric))
 
   def draw(self, x: float, y: float, w: float, h: float) -> None:
-    rl.draw_rectangle(int(x), int(y), int(w), int(h), rl.BLACK)   # opaque, over the camera while parking
+    rl.draw_rectangle(int(x), int(y), int(w), int(h), rl.BLACK)   # opaque, over the camera in Park
 
     bold = gui_app.font(FontWeight.DISPLAY)
     roman = gui_app.font(FontWeight.ROMAN)
@@ -162,8 +160,8 @@ class DriveSummaryCard:
 
   @staticmethod
   def draw_timeline(x: float, y: float, w: float, h: float, runs: list[tuple[int, int, int]], n: int) -> None:
-    """connect-style status bar: round caps in the first / last run's color, runs drawn square between
-    the caps' centers, so even a run thinner than the cap keeps the pill shape."""
+    # connect-style status bar: round caps in the first / last run's color, runs drawn square between
+    # the caps' centers, so even a run thinner than the cap keeps the pill shape.
     rl.draw_rectangle_rounded(rl.Rectangle(x, y, w, h), 1.0, 8, TRACK_COL)
     if n == 0:
       return
@@ -177,7 +175,7 @@ class DriveSummaryCard:
       if x1 > x0:
         rl.draw_rectangle_rec(rl.Rectangle(x0, y, max(1, x1 - x0), h), RUN_COLS[st])
     # connect's status gradient over the runs, darker toward the bottom
-    for (f0, c0), (f1, c1) in zip(SHADE_STOPS[:-1], SHADE_STOPS[1:], strict=True):
+    for (f0, c0), (f1, c1) in itertools.pairwise(SHADE_STOPS):
       y0, y1 = round(y + h * f0), round(y + h * f1)
       if y1 > y0:
         rl.draw_rectangle_gradient_v(int(x + r), y0, int(w - 2 * r), y1 - y0, c0, c1)

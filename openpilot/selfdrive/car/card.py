@@ -5,7 +5,7 @@ import threading
 
 import openpilot.cereal.messaging as messaging
 
-from openpilot.cereal import log
+from openpilot.cereal import custom, log
 from opendbc.car.structs import car
 
 from openpilot.common.params import Params
@@ -20,8 +20,10 @@ from opendbc.car.car_helpers import get_car, interfaces
 from opendbc.car.interfaces import CarInterfaceBase, RadarInterfaceBase
 from openpilot.selfdrive.pandad import can_capnp_to_list, can_list_to_can_capnp
 from openpilot.selfdrive.car.cruise import VCruiseHelper
-from openpilot.selfdrive.car import tesla_step_aside, park_offroad
-from openpilot.common.params_compat import put_bool
+from openpilot.selfdrive.car import tesla_step_aside
+from opendbc.safety import ALTERNATIVE_EXPERIENCE
+from opendbc.sunnypilot.car.interfaces import get_params_sp, setup_mads
+from openpilot.sunnypilot.mads.helpers import set_alternative_experience, set_car_specific_params
 
 REPLAY = "REPLAY" in os.environ
 
@@ -68,7 +70,7 @@ class Car:
   def __init__(self, CI=None, RI=None) -> None:
     self.can_sock = messaging.sub_sock('can', timeout=20)
     self.sm = messaging.SubMaster(['pandaStates', 'carControl', 'onroadEvents'])
-    self.pm = messaging.PubMaster(['sendcan', 'carState', 'carParams', 'carOutput', 'radarTracks'])
+    self.pm = messaging.PubMaster(['sendcan', 'carState', 'carParams', 'carOutput', 'radarTracks', 'carParamsSP'])
 
     self.can_rcv_cum_timeout_counter = 0
 
@@ -97,8 +99,8 @@ class Car:
       cached_params = None
       cached_params_raw = self.params.get("CarParamsCache")
       if cached_params_raw is not None:
-        with car.CarParams.from_bytes(cached_params_raw) as cp:
-          cached_params = cp
+        with car.CarParams.from_bytes(cached_params_raw) as _cached_params:
+          cached_params = _cached_params
 
       self.CI = get_car(*self.can_callbacks, obd_callback(self.params), alpha_long_allowed, is_release, cached_params)
       self.RI = interfaces[self.CI.CP.carFingerprint].RadarInterface(self.CI.CP)
@@ -107,18 +109,23 @@ class Car:
       # continue onto next fingerprinting step in pandad
       self.params.put_bool("FirmwareQueryDone", True, block=True)
     else:
+      assert RI is not None
       self.CI, self.CP = CI, CI.CP
       self.RI = RI
 
-    if self.CP.brand != "tesla" or not park_offroad.get_bool(self.params, "TeslaSession", False):
-      park_offroad.put_state(self.params, park_offroad.NONE, block=True)
-    put_bool(self.params, "TeslaSession", self.CP.brand == "tesla", block=True)
     self.CP.alternativeExperience = 0
+
+    # MADS, car state hooks only when the toggle is on
+    screen_button = str(self.params.get("TeslaMadsScreenButton", return_default=True))
+    self.CP_SP = get_params_sp(self.CP, self.CI.fingerprints or {}, {"TeslaMadsScreenButton": screen_button})
+    set_alternative_experience(self.CP, self.CP_SP, self.params)
+    set_car_specific_params(self.CP, self.CP_SP, self.params)
+    if self.CP.alternativeExperience & ALTERNATIVE_EXPERIENCE.ENABLE_MADS:
+      setup_mads(self.CI, self.CP_SP)
     openpilot_enabled_toggle = self.params.get_bool("OpenpilotEnabledToggle")
     controller_available = self.CI.CC is not None and openpilot_enabled_toggle and not self.CP.dashcamOnly
 
-    # Tesla step-aside: while Tesla's Autosteer/FSD is selected or active, go
-    # passive (noOutput) before CarParams is published, so the relay never closes
+    # while Tesla's Autosteer/FSD is selected or active, go passive before CarParams is published
     self.tesla_step_aside: tesla_step_aside.TeslaStepAside | None = None
     if controller_available and self.CP.brand == "tesla" and tesla_step_aside.enabled(self.params):
       self.tesla_step_aside = tesla_step_aside.TeslaStepAside(self.CI, self.params)
@@ -130,7 +137,7 @@ class Car:
         controller_available = False
       self.tesla_step_aside.start(time.monotonic())
     else:
-      tesla_step_aside.put_bool(self.params, tesla_step_aside.PARAM_STEPPED, False)
+      self.params.put_bool(tesla_step_aside.PARAM_STEPPED, False)
     self.controls_ready_sent = False
 
     self.CP.passive = not controller_available or self.CP.dashcamOnly
@@ -165,13 +172,16 @@ class Car:
     if prev_cp is not None:
       self.params.put("CarParamsPrevRoute", prev_cp, block=True)
 
-    # Write CarParams for controls and radard. Never cache MOCK — a missed
-    # FW query would otherwise poison the next ignition.
+    # Write CarParams for controls and radard
     cp_bytes = self.CP.to_bytes()
     self.params.put("CarParams", cp_bytes, block=True)
+    self.params.put("CarParamsCache", cp_bytes)
     self.params.put("CarParamsPersistent", cp_bytes)
-    if self.CP.brand != "mock" and not self.CP.dashcamOnly and len(self.CP.carFw) > 0:
-      self.params.put("CarParamsCache", cp_bytes)
+
+    self.CP_SP_capnp = custom.CarParamsSP.new_message(flags=int(self.CP_SP.flags), safetyParam=int(self.CP_SP.safetyParam))
+    cp_sp_bytes = self.CP_SP_capnp.to_bytes()
+    self.params.put("CarParamsSP", cp_sp_bytes, block=True)
+    self.params.put("CarParamsSPPersistent", cp_sp_bytes)
 
     self.v_cruise_helper = VCruiseHelper(self.CP)
 
@@ -230,6 +240,11 @@ class Car:
       cp_send.carParams = self.CP
       self.pm.send('carParams', cp_send)
 
+      cp_sp_send = messaging.new_message('carParamsSP')
+      cp_sp_send.valid = True
+      cp_sp_send.carParamsSP = self.CP_SP_capnp
+      self.pm.send('carParamsSP', cp_sp_send)
+
     # publish new carOutput
     co_send = messaging.new_message('carOutput')
     co_send.valid = self.sm.all_checks(['carControl'])
@@ -280,7 +295,7 @@ class Car:
       self.controls_update(CS, self.sm['carControl'])
     elif self.CP.passive and initialized and not self.controls_ready_sent and \
          self.tesla_step_aside is not None and self.tesla_step_aside.stepped_aside:
-      # stepped aside: let pandad apply noOutput (relay open, no TX) instead of staying in ELM327
+      # let pandad apply noOutput instead of staying in ELM327
       self.params.put_bool("ControlsReady", True)
       self.controls_ready_sent = True
 

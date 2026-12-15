@@ -1,22 +1,20 @@
-"""Tesla step-aside: the detector, the onroad-cycle state machine, the params
-fallback, and replays of the routes that motivated it.
-
-Fixtures (tests/fixtures/*.csv.gz) are the frames of 0x39B DAS_status,
-0x488 DAS_steeringControl, 0x286 DI_state, 0x2B9 DAS_control and 0x118
-DI_systemStatus (buses 0 and 2) cut from public routes of 3e2de7ed673817c2:
-  - 0000000d--38fdfd7b2f seg 0, t 0-3 s: FSD driving from power-on, relay open
-  - 00000002--1695634c6e seg 0, t 0-9.5 s: TACC selected, parked, relay open
-  - 00000002--1695634c6e seg 4: 20 s around a 0.4 s DAS_accState 13 blip
-    (scroll-wheel cancel) while driving on openpilot
-Set TESLA_STEP_ASIDE_RLOG_DIRS to directories of full rlog.zst files to also
-replay whole TACC segments and the full FSD segment.
-"""
+# Fixtures (tests/fixtures/*.csv.gz) are the frames of 0x39B DAS_status,
+# 0x488 DAS_steeringControl, 0x286 DI_state, 0x2B9 DAS_control and 0x118
+# DI_systemStatus (buses 0 and 2) cut from public routes:
+#   - 0000000d--38fdfd7b2f seg 0, t 0-3 s: FSD driving from power-on, relay open
+#   - 00000002--1695634c6e seg 0, t 0-9.5 s: TACC selected, parked, relay open
+#   - 00000002--1695634c6e seg 4: 20 s around a 0.4 s DAS_accState 13 blip
+#     (scroll-wheel cancel) while driving on openpilot
+# Set TESLA_STEP_ASIDE_RLOG_DIRS to directories of full rlog.zst files to also
+# replay whole TACC segments and the full FSD segment.
 import glob
 import gzip
 import os
 from pathlib import Path
 
 import pytest
+
+from openpilot.conftest import FakeParams as _FakeParams
 
 from openpilot.selfdrive.car import tesla_step_aside as tsa
 
@@ -151,53 +149,22 @@ def test_owned_again_restarts_return_timer():
 
 
 def test_is_park():
-  assert tsa.is_park("park") and tsa.is_park(1)
-  assert not tsa.is_park("drive") and not tsa.is_park(4) and not tsa.is_park("unknown")
+  assert tsa.is_park("park")
+  assert not tsa.is_park("drive") and not tsa.is_park(1) and not tsa.is_park("unknown")
 
 
 # -- params -------------------------------------------------------------------
 
-class FakeParams:
-  """Params with a key list; unknown keys raise like a stale params library."""
-  def __init__(self, root, keys=(tsa.PARAM_ENABLED, tsa.PARAM_STEPPED, "OnroadCycleRequested")):
-    self.root, self.keys, self.store = str(root), set(keys), {}
-    self.defaults = {tsa.PARAM_ENABLED: True}
 
-  def check_key(self, key):
-    if key not in self.keys:
-      raise KeyError(key)
-    return key
-
-  def get(self, key, return_default=False):
-    self.check_key(key)
-    if key in self.store:
-      return self.store[key]
-    return self.defaults.get(key) if return_default else None
-
-  def put_bool(self, key, val, block=False):
-    self.check_key(key)
-    self.store[key] = bool(val)
-
-  def get_param_path(self, key=""):
-    return os.path.join(self.root, key)
+def FakeParams(root, keys=(tsa.PARAM_ENABLED, tsa.PARAM_STEPPED, "OnroadCycleRequested"), **kw):
+  return _FakeParams(root, keys=keys, defaults={tsa.PARAM_ENABLED: True}, **kw)
 
 
 def test_param_defaults(tmp_path):
   p = FakeParams(tmp_path)
   assert tsa.enabled(p) is True
   assert tsa.stepped_aside(p) is False
-  tsa.put_bool(p, tsa.PARAM_ENABLED, False)
-  assert tsa.enabled(p) is False
-
-
-def test_params_fallback_when_keys_unknown(tmp_path):
-  p = FakeParams(tmp_path, keys=())
-  assert tsa.enabled(p) is True           # default on
-  assert tsa.stepped_aside(p) is False
-  tsa.put_bool(p, tsa.PARAM_STEPPED, True)
-  assert (tmp_path / tsa.PARAM_STEPPED).read_bytes() == b"1"
-  assert tsa.stepped_aside(p) is True
-  tsa.put_bool(p, tsa.PARAM_ENABLED, False)
+  p.put_bool(tsa.PARAM_ENABLED, False)
   assert tsa.enabled(p) is False
 
 
@@ -230,7 +197,7 @@ def load_fixture(name):
 
 
 def packets_10ms(frames):
-  """Group frames into 10 ms can packets, the way card drains them."""
+  # Group frames into 10 ms can packets, the way card drains them.
   out, cur, cur_t = [], [], None
   for t, addr, src, dat in frames:
     if cur_t is None:
@@ -318,8 +285,8 @@ RLOG_DIRS = [d for d in os.environ.get("TESLA_STEP_ASIDE_RLOG_DIRS", "").split(o
 
 @pytest.mark.skipif(not RLOG_DIRS, reason="set TESLA_STEP_ASIDE_RLOG_DIRS to replay full rlogs")
 def test_replay_full_rlogs(tmp_path):
-  """Directories named after the route: *0000000d* must step aside at startup;
-  every other segment is TACC selected and must never own the car."""
+  # Directories named after the route: *0000000d* must step aside at startup;
+  # every other segment is TACC selected and must never own the car.
   checked = 0
   for d in RLOG_DIRS:
     for path in sorted(glob.glob(os.path.join(d, "*.zst"))):
@@ -344,8 +311,7 @@ def test_replay_full_rlogs(tmp_path):
 
 
 def test_card_path_against_real_tesla_interface():
-  """card builds TeslaStepAside from the real opendbc CarInterface and reads its
-  parsers. Catches opendbc API drift (e.g. a TeslaFlags member the merge dropped)."""
+  # catches opendbc API drift
   from opendbc.car.tesla.interface import CarInterface
   from openpilot.common.params import Params
   CP = CarInterface.get_non_essential_params("TESLA_MODEL_3")

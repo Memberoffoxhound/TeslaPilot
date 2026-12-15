@@ -63,7 +63,7 @@ function op_get_openpilot_dir() {
 
   # Fallback to hardcoded directories if not found
   SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" >/dev/null && pwd)"
-  for dir in "$(readlink -f "$SCRIPT_DIR/../..")" "$HOME/openpilot" "/data/openpilot"; do
+  for dir in "$(readlink -f "$SCRIPT_DIR/..")" "$HOME/openpilot" "/data/openpilot"; do
     if [[ -f "$dir/launch_openpilot.sh" ]]; then
       OPENPILOT_ROOT="$dir"
       return 0
@@ -118,7 +118,8 @@ function op_check_git() {
   fi
 
   echo "Checking for LFS files..."
-  if [[ $(file -b "$OPENPILOT_ROOT/openpilot/selfdrive/modeld/models/dmonitoring_model.onnx") == "data" ]]; then
+  local model="$OPENPILOT_ROOT/openpilot/selfdrive/modeld/models/dmonitoring_model.onnx"
+  if [[ -s "$model" && -r "$model" ]] && ! grep -aq '^version https://git-lfs.github.com/spec/v1$' "$model"; then
     echo -e " ↳ [${GREEN}✔${NC}] LFS files found."
   else
     echo -e " ↳ [${RED}✗${NC}] LFS files not found! Run './lfs.py pull'"
@@ -367,15 +368,13 @@ function op_check_agnos_update() {
   fi
 
   echo -e "${BOLD}AGNOS update available:${NC} $current_version → $target_version"
-  if read -r -p "Install it now? [y/N] " choice && [[ "$choice" =~ ^[Yy]$ ]]; then
-    op_run_command "$OPENPILOT_ROOT/openpilot/common/hardware/comma/agnos.py" --swap \
-      "$OPENPILOT_ROOT/openpilot/common/hardware/comma/agnos.json"
+  op_run_command "$OPENPILOT_ROOT/openpilot/common/hardware/comma/agnos.py" --swap \
+    "$OPENPILOT_ROOT/openpilot/common/hardware/comma/agnos.json"
 
-    if read -r -p "Reboot now to apply the update? [y/N] " choice && [[ "$choice" =~ ^[Yy]$ ]]; then
-      op_run_command sudo reboot
-    else
-      echo "Reboot before starting openpilot to apply the AGNOS update."
-    fi
+  if read -r -p "Reboot now to apply the update? [y/N] " choice && [[ "$choice" =~ ^[Yy]$ ]]; then
+    op_run_command sudo reboot
+  else
+    echo "Reboot before starting openpilot to apply the AGNOS update."
   fi
 }
 

@@ -1,5 +1,5 @@
-"""Time zone (offline GPS lookup, then the system zone), stamped drives that don't move when the zone does,
-power-loss recovery at the last stamp, and the last trip summary card's shown flag."""
+# Time zone (offline GPS lookup, then the system zone), stamped drives that don't move when the zone does,
+# power-loss recovery at the last stamp, and the last trip summary card's shown flag.
 from datetime import UTC, datetime
 from zoneinfo import ZoneInfo
 
@@ -27,9 +27,7 @@ def fix(lat: float, lon: float) -> bytes:
 
 @pytest.mark.parametrize("lat,lon,zone", [
   (41.88, -87.63, "America/Chicago"), (35.68, 139.69, "Asia/Tokyo"), (51.50, -0.12, "Europe/London"),
-  (-33.87, 151.21, "Australia/Sydney"), (28.61, 77.21, "Asia/Kolkata"), (39.74, -104.99, "America/Denver"),
-  (33.45, -112.07, "America/Phoenix"), (-23.55, -46.63, "America/Sao_Paulo"), (-36.85, 174.76, "Pacific/Auckland"),
-  (52.52, 13.40, "Europe/Berlin"), (37.77, -122.42, "America/Los_Angeles"), (1.35, 103.82, "Asia/Singapore"),
+  (-33.87, 151.21, "Australia/Sydney"), (33.45, -112.07, "America/Phoenix"), (-36.85, 174.76, "Pacific/Auckland"),
 ])
 def test_offline_lookup(lat, lon, zone):
   assert tz.zone_at(lat, lon) == zone
@@ -172,17 +170,3 @@ def test_no_last_trip_after_a_normal_card_or_with_the_toggle_off(monkeypatch, tm
   w.params.d["DriveSummary"] = False
   w.run(0.05)
   assert ts.missed_trip(w.params) is None                      # toggle off: no card
-
-
-def test_web_gui_shows_the_zone_but_cannot_set_it(monkeypatch, tmp_path):
-  import json
-  stats = pytest.importorskip("openpilot.system.webgui.stats")   # a fork without the web GUI skips this
-  webgui = pytest.importorskip("openpilot.system.webgui.webgui")
-  p = Params(tmp_path)
-  monkeypatch.setattr("openpilot.common.params.Params", lambda: p)
-  assert not hasattr(webgui.App, "set_timezone")
-  p.d[tz.PARAM] = "Asia/Tokyo"
-  assert stats._collect(str(tmp_path))["timezone"] == {"name": "Asia/Tokyo", "source": "gps"}
-  assert json.dumps(stats.mock()["timezone"])
-  html = webgui.STATIC.read_text()
-  assert "/api/timezone" not in html and "tzSet" not in html

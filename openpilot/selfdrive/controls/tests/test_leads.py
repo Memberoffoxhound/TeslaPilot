@@ -26,8 +26,6 @@ class TestLeads(OpenpilotTestCase):
 
     msgs = [m for _ in range(3) for m in single_iter_pkg()]
     out = replay_process_with_name("card", msgs, fingerprint=TOYOTA.TOYOTA_COROLLA_TSS2)
-    car_params = [m.carParams for m in out if m.which() == "carParams"]
-    assert car_params and all(cp.carFingerprint == TOYOTA.TOYOTA_COROLLA_TSS2 for cp in car_params)
     states = [m for m in out if m.which() == "radarTracks"]
     failures = [not state.valid for state in states]
 

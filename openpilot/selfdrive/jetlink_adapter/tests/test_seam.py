@@ -1,13 +1,5 @@
-"""Where jetlink meets Highland's stock modeld. Ported from zoompilot develop
-(sunnypilot/jetlink_adapter/tests/test_seam.py), stock modeld only.
-
-The hook lines are jetlink's check (testing.check_seam): prepare() before
-modeld goes realtime, attach() once the small model is built, its result run,
-frame_drop_ratio written and handed_over() read. And the joining model is held
-to whatever the loop reads and writes on the model it runs: a read it cannot
-answer is found here rather than on the frame thread of a drive. Both read
-modeld rather than import it (that costs tinygrad and a vision stream).
-"""
+# the hook lines are jetlink's check, and the joining model answers every read
+# the loop makes on the model it runs. Both read modeld rather than import it.
 import ast
 import threading
 from pathlib import Path
@@ -24,7 +16,6 @@ def _main(src: str) -> ast.FunctionDef:
 
 
 def _model_attributes(src: str) -> tuple[set[str], set[str]]:
-  """What main() reads and writes on `model`, the model the loop runs."""
   loads, stores = set(), set()
   for n in ast.walk(_main(src)):
     if isinstance(n, ast.Attribute) and isinstance(n.value, ast.Name) and n.value.id == 'model':

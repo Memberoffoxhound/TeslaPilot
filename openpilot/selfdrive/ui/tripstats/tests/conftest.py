@@ -5,7 +5,7 @@ import pytest
 
 @pytest.fixture
 def tz(monkeypatch):
-  """Run in a device zone: the store follows the system zone (TZ / /etc/localtime)."""
+  # Run in a device zone: the store follows the system zone (TZ / /etc/localtime).
   def use(zone: str):
     monkeypatch.setenv("TZ", zone)
     time.tzset()

@@ -1,9 +1,7 @@
-"""One drive, recorded frame by frame: distance, engaged distance, best stretch, a status timeline.
-
-Pure: no openpilot imports. Constant memory: N_BUCKETS time buckets that merge pairwise (bucket
-length doubles) as the drive grows. Engaged % is by distance.
-Colors and priorities are comma connect's route timeline (src/components/Timeline/index.jsx, theme.js).
-"""
+# One drive, recorded frame by frame: distance, engaged distance, best stretch, a status timeline.
+# Pure: no openpilot imports. Constant memory: N_BUCKETS time buckets that merge pairwise (bucket
+# length doubles) as the drive grows. Engaged % is by distance.
+# Colors and priorities are comma connect's route timeline (src/components/Timeline/index.jsx, theme.js).
 from __future__ import annotations
 
 N_BUCKETS = 160
@@ -29,11 +27,11 @@ _OVERRIDE_STATES = ("preEnabled", "overriding")
 
 
 class Layers:
-  """connect's event layers. Each engage / overriding / alert event is a div over the blue background, in
-  start order, so the one that started last is on top; a bookmark (zIndex 1) is above them all. Ties
-  (same frame) keep parseEvents' push order, engage, alert, overriding, so overriding is on top.
-  Event spans follow connect's parseEvents (src/actions/cached.js): engage while enabled, overriding while
-  the state (overriding or preEnabled) holds, an alert while its alertStatus holds, a bookmark for 1 s."""
+  # connect's event layers. Each engage / overriding / alert event is a div over the blue background, in
+  # start order, so the one that started last is on top; a bookmark (zIndex 1) is above them all. Ties
+  # (same frame) keep parseEvents' push order, engage, alert, overriding, so overriding is on top.
+  # Event spans follow connect's parseEvents (src/actions/cached.js): engage while enabled, overriding while
+  # the state (overriding or preEnabled) holds, an alert while its alertStatus holds, a bookmark for 1 s.
 
   def __init__(self) -> None:
     self._since: dict[int, tuple[float, str]] = {}   # layer -> (start time, key); a new key is a new event
@@ -91,7 +89,7 @@ class Timeline:
 
   @staticmethod
   def dominant(b: list[float]) -> int:
-    """Any bookmark or alert time shows (connect draws them at least 1 px); else the longest state."""
+    # Any bookmark or alert time shows (connect draws them at least 1 px); else the longest state.
     for st in (FLAG, CRITICAL, PROMPT):
       if b[st] > 0:
         return st
@@ -124,8 +122,8 @@ class DriveRecorder:
   def update(self, started: bool, now: float, wall: float, v_ego: float, enabled: bool,
              state: str = "", alert_status: str = "normal", alert_type: str = "",
              drive_id: str = "") -> dict | None:
-    """Feed one frame. Returns the finished drive once offroad has lasted MERGE_S; shorter gaps
-    (an onroad cycle is ~1 s) continue the same drive."""
+    # Feed one frame. Returns the finished drive once offroad has lasted MERGE_S; shorter gaps
+    # (an onroad cycle is ~1 s) continue the same drive.
     if started:
       if not self.active:
         self._reset()

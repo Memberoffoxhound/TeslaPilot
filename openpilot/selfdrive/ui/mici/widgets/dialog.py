@@ -4,6 +4,7 @@ import re
 import raylib_nb as rl
 from typing import Union
 from collections.abc import Callable
+from openpilot.system.ui.widgets import Widget
 from openpilot.system.ui.widgets.nav_widget import NavWidget
 from openpilot.system.ui.widgets.scroller import NavScroller
 from openpilot.system.ui.widgets.label import UnifiedLabel
@@ -81,7 +82,7 @@ class BigConfirmationDialog(BigDialogBase):
   def _on_confirm(self):
     if self._exit_on_confirm:
       self.dismiss(self._confirm_callback)
-    elif self._confirm_callback:
+    else:
       self._confirm_callback()
 
   def _update_state(self):
@@ -256,3 +257,15 @@ class BigConfirmationCircleButton(BigCircleButton):
                                                 exit_on_confirm=exit_on_confirm, red=red))
 
     self.set_click_callback(show_confirm_dialog)
+
+
+def wire_confirm(page: NavScroller, title: str, bodies: list[str | Widget], on_confirm: Callable[[], None],
+                 label: str = "slide to\nenable") -> None:
+  warn = gui_app.texture("icons_mici/setup/warning.png", 64, 64)
+  check = gui_app.texture("icons_mici/setup/driver_monitoring/dm_check.png", 64, 64)
+  accept = BigConfirmationCircleButton(label, check, lambda: page.dismiss(on_confirm))
+  page._scroller.add_widgets([
+    GreyBigButton(title, "scroll to continue", warn),
+    *[body if isinstance(body, Widget) else GreyBigButton("", body) for body in bodies],
+    accept,
+  ])

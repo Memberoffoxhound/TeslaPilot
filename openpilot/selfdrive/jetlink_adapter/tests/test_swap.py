@@ -1,13 +1,5 @@
-"""The swap onto the phone's large model, over Highland's stock ModelState.
-
-jetlink's joining model was written against sunnypilot's modeld_v2, whose
-ModelState carries attributes Highland's does not. The first drive on the
-jetlink branch (2026-10-20) failed every swap with
-"AttributeError: 'ModelState' object has no attribute 'lat_delay'". Pinned
-here: every attribute jetlink reads off the small model is one Highland's
-ModelState sets or the adapter fills, and a real JoiningModelState swaps onto
-the large model from a Highland-shaped small model.
-"""
+# every attribute jetlink reads off the small model is one stock ModelState sets
+# or the adapter fills, and a real JoiningModelState swaps onto the large model.
 import ast
 import time
 from pathlib import Path
@@ -23,15 +15,8 @@ ROOT = Path(__file__).resolve().parents[4]
 MODELD = ROOT / 'openpilot/selfdrive/modeld/modeld.py'
 
 
-@pytest.fixture(autouse=True)
-def params_root(tmp_path, monkeypatch):
-  monkeypatch.setenv('PARAMS_ROOT', str(tmp_path))
-  monkeypatch.delenv('OPENPILOT_PREFIX', raising=False)
-  return tmp_path / 'd'
-
-
 def _loads(tree: ast.AST, base) -> set[str]:
-  """Attribute names read (not assigned) off the expression `base` matches."""
+  # Attribute names read (not assigned) off the expression `base` matches.
   return {n.attr for n in ast.walk(tree)
           if isinstance(n, ast.Attribute) and isinstance(n.ctx, ast.Load) and base(n.value)}
 
@@ -45,8 +30,8 @@ def _jetlink_source(module: str) -> ast.AST:
   return ast.parse(Path(mod.__file__).read_text())
 
 
-def _highland_model_state_attrs() -> set[str]:
-  """What Highland's ModelState has: assigned on self anywhere in the class, and its methods."""
+def _model_state_attrs() -> set[str]:
+  # assigned on self anywhere in the class, and its methods
   cls = next(n for n in ast.walk(ast.parse(MODELD.read_text())) if isinstance(n, ast.ClassDef) and n.name == 'ModelState')
   attrs = {n.attr for n in ast.walk(cls) if isinstance(n, ast.Attribute) and isinstance(n.ctx, ast.Store)
            and isinstance(n.value, ast.Name) and n.value.id == 'self'}
@@ -56,9 +41,7 @@ def _highland_model_state_attrs() -> set[str]:
 
 
 def _small_reads() -> set[str]:
-  """Every attribute jetlink reads off the small model: the joining model's
-  self._small.X and self._active.X, and warp.prepare_reset's model.X / keeper.X (keeper is the
-  model itself on stock modeld; adapter is read with a getattr default)."""
+  # self._small.X and self._active.X in the joining model, and model.X / keeper.X in warp.prepare_reset
   joining = _jetlink_source('jetlink.openpilot.joining')
   # self._active is the small model until a swap lands
   reads = _loads(joining, lambda v: isinstance(v, ast.Attribute) and v.attr in ('_small', '_active')
@@ -68,28 +51,26 @@ def _small_reads() -> set[str]:
   return reads
 
 
-def test_highland_covers_every_small_model_read():
+def test_model_state_covers_every_small_model_read():
   reads = _small_reads()
-  # the scan still finds them; prev_desire left the reads at jetlink b1d7041 (Stock.small_reset)
   assert {'lat_delay', 'PLANPLUS_CONTROL', 'run'} <= reads, reads
   joining = pytest.importorskip('jetlink.openpilot.joining')
   # read with a default (joining.SMALL_READS)
-  covered = _highland_model_state_attrs() | set(getattr(joining, 'SMALL_READS', ()))
+  covered = _model_state_attrs() | set(getattr(joining, 'SMALL_READS', ()))
   # PLANPLUS_CONTROL is the joining model's property, read only when modeld reads it
-  # off the model; Highland's stock modeld never does
+  # off the model; stock modeld never does
   assert 'PLANPLUS_CONTROL' not in MODELD.read_text()
   missing = reads - covered - {'PLANPLUS_CONTROL'}
-  assert not missing, f"jetlink reads {sorted(missing)} off the small model, which Highland lacks"
+  assert not missing, f"jetlink reads {sorted(missing)} off the small model, which ModelState lacks"
 
 
-def test_highland_model_state_sets_lat_delay_and_modeld_writes_it():
-  assert 'lat_delay' in _highland_model_state_attrs()
+def test_model_state_sets_lat_delay_and_modeld_writes_it():
+  assert 'lat_delay' in _model_state_attrs()
   assert 'model.lat_delay = lat_delay' in MODELD.read_text()
 
 
-class HighlandModel:
-  """Highland's stock modeld ModelState as jetlink sees it: exactly the
-  attributes it sets, none of modeld_v2's."""
+class StockModel:
+  # stock ModelState as jetlink sees it, none of modeld_v2's attributes
 
   def __init__(self, name, chestnut=False):
     self.name = name
@@ -106,8 +87,8 @@ class HighlandModel:
     return {'from': self.name}
 
 
-class BigModel(HighlandModel):
-  """JetlinkModelState's face: it sets lat_delay and PLANPLUS_CONTROL itself."""
+class BigModel(StockModel):
+  # JetlinkModelState's face: it sets lat_delay and PLANPLUS_CONTROL itself.
 
   def __init__(self):
     super().__init__('big', chestnut=True)
@@ -152,7 +133,7 @@ def _joining_state(joining, small, big, log):
 
 
 def _swap(state, lat_delay=0.33, timeout=5.0):
-  """modeld's frames until the joined link lands: lat_delay written first, as modeld does."""
+  # modeld's frames until the joined link lands: lat_delay written first, as modeld does.
   deadline = time.monotonic() + timeout
   while state._joined is None and state._big is None and time.monotonic() < deadline:
     time.sleep(0.002)
@@ -168,20 +149,15 @@ def _close(state):
 
 
 def _tolerates_missing_lat_delay(joining) -> bool:
-  """jetlink b1d7041 reads lat_delay off the small model with a getattr
-  default (joining.py:403); 491cf1e read it bare."""
   return "getattr(self._small, 'lat_delay'" in Path(joining.__file__).read_text()
 
 
-def test_bare_highland_model_swap_matches_jetlink(joining):
-  # the regression as it was on the comma: without lat_delay the swap was
-  # caught, logged, and the small model drove on forever (jetlink 491cf1e).
-  # From b1d7041 jetlink tolerates it and the swap lands
-  small = HighlandModel('small')
+def test_bare_model_swap_matches_jetlink(joining):
+  # without lat_delay an older jetlink never swaps; a newer one tolerates it
+  small = StockModel('small')
   log = Log()
   state = _joining_state(joining, small, BigModel(), log)
   try:
-    # no modeld write first: on a7865fe modeld never wrote lat_delay
     deadline = time.monotonic() + 5
     while state._joined is None and time.monotonic() < deadline:
       time.sleep(0.002)
@@ -197,8 +173,8 @@ def test_bare_highland_model_swap_matches_jetlink(joining):
     _close(state)
 
 
-def test_attach_swaps_onto_the_large_model(joining, monkeypatch):
-  small = HighlandModel('small')
+def test_attach_swaps_onto_the_large_model(joining, monkeypatch, params_root):
+  small = StockModel('small')
   big = BigModel()
   log = Log()
   def _hand(model):
@@ -214,7 +190,7 @@ def test_attach_swaps_onto_the_large_model(joining, monkeypatch):
   state = ja.attach(small, small, 1344, 760)
   assert isinstance(state, joining.JoiningModelState)
   try:
-    # nothing is filled in on Highland's ModelState any more: jetlink reads with defaults
+    # nothing is filled in on ModelState: jetlink reads with defaults
     assert not hasattr(small, 'numpy_inputs') and not hasattr(small, 'PLANPLUS_CONTROL')
     assert state.run({}, {}, {}) == {'from': 'small'}  # engaged: the small model drives
 
@@ -226,7 +202,7 @@ def test_attach_swaps_onto_the_large_model(joining, monkeypatch):
     # what modeld and its UI read after the swap
     assert state.vision_input_names == ('img', 'big_img')
     assert state.lat_delay == pytest.approx(0.33)
-    # (PLANPLUS_CONTROL and desire_key: modeld_v2's, never read by Highland's modeld)
+    # (PLANPLUS_CONTROL and desire_key: modeld_v2's, never read by stock modeld)
     assert ja.state(state) == 'running'
     state.lat_delay = 0.4
     assert small.lat_delay == big.lat_delay == pytest.approx(0.4)

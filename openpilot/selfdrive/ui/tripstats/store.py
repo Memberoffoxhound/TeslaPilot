@@ -1,20 +1,14 @@
-"""The one store: per-day totals in the DriveSummaryLast param, and every number the UI shows from it.
-
-  {"v": 2, "days": {"2026-10-29": [m, e], ...}, "life": [m, e], "record_m": m, "streak_max": n,
-   "last": drive, "open": [drive, ...]}
-
-m is meters driven, e meters engaged. days keeps DAYS_KEEP days; life, record_m (best stretch) and
-streak_max outlive that. open: drives not in days yet (the one in progress, or one that ended on a
-stale clock), so a UI restart or another process still sees them.
-
-A drive is stamped when it ends: "end" (UTC seconds), "off" (the zone's UTC offset then, seconds) and
-"ok" (the clock was valid). Its day is the local date at end + off, so a later zone change never moves it.
-"""
+# The one store: per-day totals in the DriveSummaryLast param, and every number the UI shows from it.
+#   {"v": 2, "days": {"2026-10-29": [m, e], ...}, "life": [m, e], "record_m": m, "streak_max": n,
+#    "last": drive, "open": [drive, ...]}
+# m is meters driven, e meters engaged. days keeps DAYS_KEEP days; life, record_m (best stretch) and
+# streak_max outlive that. open: drives not in days yet (the one in progress, or one that ended on a
+# stale clock), so a UI restart or another process still sees them.
+# A drive is stamped when it ends: "end" (UTC seconds), "off" (the zone's UTC offset then, seconds) and
+# "ok" (the clock was valid). Its day is the local date at end + off, so a later zone change never moves it.
 from __future__ import annotations
 
 from datetime import UTC, date, datetime, timedelta, tzinfo
-
-from openpilot.common.params_compat import get_json, put_json
 
 PARAM = "DriveSummaryLast"
 VER = 2
@@ -23,7 +17,7 @@ STREAK_E = 1.0                       # meters engaged for a day to count toward 
 
 
 def offset(wall: float, tz: tzinfo | None = None) -> int:
-  """UTC offset of tz (None: the system zone) at wall, in seconds."""
+  # UTC offset of tz (None: the system zone) at wall, in seconds.
   return int(datetime.fromtimestamp(wall, UTC).astimezone(tz).utcoffset().total_seconds())
 
 
@@ -61,8 +55,9 @@ def _drive(d) -> dict:
 
 
 def load(params) -> dict:
-  """The store, or a fresh one if it's missing, from another version or unreadable. A bad entry drops alone."""
-  raw = _try(get_json, params, PARAM) or {}
+  # The store, or a fresh one if it's missing, from another version or unreadable. A bad entry drops alone.
+  raw = _try(lambda: params.get(PARAM))
+  raw = raw if isinstance(raw, dict) else {}
   data = {"v": VER, "days": {}, "life": [0.0, 0.0], "record_m": 0.0, "streak_max": 0, "open": []}
   if raw.get("v") != VER:
     return data
@@ -79,11 +74,11 @@ def load(params) -> dict:
 
 
 def save(params, data: dict) -> None:
-  put_json(params, PARAM, data)
+  params.put(PARAM, data)
 
 
 def add_drive(data: dict, drive: dict) -> dict:
-  """A new store with a stamped drive counted on its local day, days older than DAYS_KEEP dropped."""
+  # A new store with a stamped drive counted on its local day, days older than DAYS_KEEP dropped.
   m, e = drive["m"], drive["e"]
   k = day_key(drive["end"], drive["off"])
   cut = (date.fromisoformat(k) - timedelta(days=DAYS_KEEP)).isoformat()
@@ -92,11 +87,11 @@ def add_drive(data: dict, drive: dict) -> dict:
   days[k] = [round(m0 + m, 1), round(e0 + e, 1)]
   return {**data, "days": days, "life": [round(data["life"][0] + m, 1), round(data["life"][1] + e, 1)],
           "record_m": round(max(data["record_m"], drive["best_m"]), 1),
-          "streak_max": max(data["streak_max"], streaks(days, date.fromisoformat(k))[1]), "last": drive}
+          "streak_max": max(data["streak_max"], longest_streak(days)), "last": drive}
 
 
-def streaks(days: dict, today: date) -> tuple[int, int]:
-  """(current, longest) runs of consecutive days engaged. Current ends today, or yesterday until today counts."""
+def longest_streak(days: dict) -> int:
+  # Longest run of consecutive days engaged.
   on = {date.fromisoformat(k) for k, (_, e) in days.items() if e > STREAK_E}
   longest = 0
   for d in on:
@@ -105,16 +100,13 @@ def streaks(days: dict, today: date) -> tuple[int, int]:
       while d + timedelta(days=n) in on:
         n += 1
       longest = max(longest, n)
-  d, cur = today if today in on else today - timedelta(days=1), 0
-  while d in on:
-    d, cur = d - timedelta(days=1), cur + 1
-  return cur, longest
+  return longest
 
 
 def view(data: dict, open_drives=(), at: datetime | None = None, tz: tzinfo | None = None, first: int = 6) -> dict:
-  """Day, Week, the week's days, six months, lifetime, streaks, best stretch, in tz (None: the system zone).
-  The week starts on first (date.weekday(), 6 = Sunday) and holds the current local week; stored days are
-  bucketed by today's rule. Open drives count today."""
+  # Day, Week, the week's days, six months, lifetime, streaks, best stretch, in tz (None: the system zone).
+  # The week starts on first (date.weekday(), 6 = Sunday) and holds the current local week; stored days are
+  # bucketed by today's rule. Open drives count today.
   now = (at or datetime.now(UTC)).timestamp()
   for d in open_drives:
     data = add_drive(data, stamp(d, now, tz))
@@ -132,9 +124,9 @@ def view(data: dict, open_drives=(), at: datetime | None = None, tz: tzinfo | No
     months.append({"id": mk, "m": sum(v[0] for v in sel), "e": sum(v[1] for v in sel), "current": i == 0})
   tm, te = days.get(today.isoformat(), (0.0, 0.0))
   wm, we = sum(d["m"] for d in week), sum(d["e"] for d in week)
-  (lm, le), (cur, longest) = data["life"], streaks(days, today)
+  lm, le = data["life"]
   return {"today_m": tm, "today_e": te, "today_pct": engaged_pct(te, tm),
           "week_m": wm, "week_e": we, "week_pct": engaged_pct(we, wm), "week_days": week, "today_i": (today - start).days,
           "months": months,
           "life_m": lm, "life_e": le, "pct": engaged_pct(le, lm), "longest_m": data["record_m"],
-          "streak_days": max(data["streak_max"], longest), "streak_now": cur}
+          "streak_days": max(data["streak_max"], longest_streak(days))}

@@ -3,30 +3,57 @@ import time
 import threading
 from collections.abc import Callable
 from enum import Enum
-from openpilot.cereal import messaging, log
+from openpilot.cereal import custom, messaging, log
 from opendbc.car.structs import car
 from openpilot.common.filter_simple import FirstOrderFilter
 from openpilot.common.params import Params
 from openpilot.common.realtime import drop_realtime
 from openpilot.common.swaglog import cloudlog
 from openpilot.selfdrive.ui.lib.prime_state import PrimeState
+from openpilot.selfdrive.ui.lib.notifications import Notifications
 from openpilot.system.ui.lib.application import gui_app
 from openpilot.common.hardware import HARDWARE, PC
-from openpilot.common.hardware.usb import cable_connected, get_usb_state, is_chestnut_usb_id, usb_host_connected
-from openpilot.selfdrive.modeld.helpers import chestnut_compiled
-from openpilot.selfdrive.car import tesla_step_aside, park_offroad
-from openpilot.selfdrive.ui.lib.park_view import HOLD, JUMP, ParkView
+from openpilot.common.hardware.usb import cable_connected, get_usb_state, is_chestnut_usb_id
+from openpilot.selfdrive.modeld.helpers import chestnut_model_ready
+from openpilot.selfdrive.ui import accel_progress
+from openpilot.selfdrive.car import tesla_step_aside
 from openpilot.selfdrive import jetlink_adapter
 from openpilot.selfdrive.selfdrived.alertmanager import OFFROAD_ALERTS
 
 BACKLIGHT_OFFROAD = 65 if HARDWARE.get_device_type() == "mici" else 50
+BACKLIGHT_MIN = 30  # the lowest backlight the display shows properly
+# auto brightness goes below the backlight's floor by dimming the UI, down to 40% black
+BRIGHTNESS_MIN = BACKLIGHT_MIN * 0.6 if HARDWARE.get_device_type() == "mici" else BACKLIGHT_MIN
 PARAM_UPDATE_TIME = 1 / 5.0
+UI_MODE_PARAMS = ("LaneColor", "CustomOnroadUi", "CompassSize")
+
+
+def read_ui_mode(params, key: str, brand: str | None) -> int:
+  # an unset LaneColor is the Tesla theme only on a Tesla
+  value = params.get(key)
+  if value is None:
+    value = 0 if key == "LaneColor" and brand not in (None, "tesla") else params.get(key, return_default=True)
+  return int(value == 1)
+# fetching or not yet fetched: not ready, not failed
+CHESTNUT_MODEL_ALERTS = ("Offroad_ChestnutModelDownloading", "Offroad_ChestnutModelMissing")
 
 
 class UIStatus(Enum):
   DISENGAGED = "disengaged"
   ENGAGED = "engaged"
   OVERRIDE = "override"
+
+
+MadsState = custom.ModularAssistiveDrivingSystem.ModularAssistiveDrivingSystemState
+
+
+def steer_status(status: UIStatus, enabled: bool, mads) -> UIStatus:
+  # MADS steering alone draws the path, ball and compass like openpilot engaged
+  if enabled or status == UIStatus.OVERRIDE or not mads.enabled:
+    return status
+  if mads.state == MadsState.overriding:
+    return UIStatus.OVERRIDE
+  return UIStatus.ENGAGED if mads.state in (MadsState.enabled, MadsState.softDisabling) else UIStatus.DISENGAGED
 
 
 class ChestnutState(Enum):
@@ -36,8 +63,7 @@ class ChestnutState(Enum):
   LOADING = "loading"
   ACTIVE = "active"
   FAILED = "failed"
-  # onroad, an off-board accelerator only (Jetlink): loaded and waiting for a
-  # window to switch. A board is loaded before the first modelV2 and never sees this
+  # jetlink only: loaded and waiting for a window to switch
   WAITING = "waiting"
 
 
@@ -52,6 +78,8 @@ class UIState:
 
   def _initialize(self):
     self.params = Params()
+    self.ui_modes: dict[str, int] = {}
+    self._update_ui_modes()
     self.sm = messaging.SubMaster(
       [
         "modelV2",
@@ -79,14 +107,18 @@ class UIState:
         "vehicleParameters",
         "testJoystick",
         "rawAudioData",
+        "modelManagerSP",
+        "selfdriveStateSP",
       ]
     )
 
     self.prime_state = PrimeState()
+    self.notifications = Notifications()
 
     # UI Status tracking
     self.status: UIStatus = UIStatus.DISENGAGED
-    self.started_frame: int = 0
+    self.steer_status: UIStatus = UIStatus.DISENGAGED
+    self._started_frame: int = 0
     self.started_time: float = 0.0
     self._engaged_prev: bool = False
     self._started_prev: bool = False
@@ -99,7 +131,8 @@ class UIState:
     self.navigation_enabled: bool = self.params.get_bool("NavigationEnabled")
     self.nav_destination_set: bool = self.params.get("NavDestination") is not None
     self.chestnut_present: bool = False
-    self.chestnut_compiled: bool = chestnut_compiled()
+    self.chestnut_compiled: bool = chestnut_model_ready()
+    self.chestnut_download: float | None = None
     self.chestnut_active: bool | None = None
     self.chestnut_loading: bool = False
     self.chestnut_alert: bool = False
@@ -108,13 +141,9 @@ class UIState:
     self.usb_disconnected_ts: float | None = None
     self.usb_unknown: bool = False
     self.chestnut_state = ChestnutState.DISCONNECTED
-    # Jetlink, as zoompilot's ui_state_zp: jetlink's snapshot (jetlink.openpilot.Status)
-    # from the params pass, None with a chestnut fitted or no jetlink on this
-    # device (Status with shown=False when the link is off); joining state from
-    # modeld's runtime record (zoompilot uses modelDataV2SP); Jetlink holding
-    # the USB port, so ADB is off and its toggle greyed out
+    self.accel_progress: tuple[str, float | None] | None = None
+    # jetlink's status snapshot, None with a chestnut fitted
     self.jetlink = None
-    self.adb_blocked: bool = False
     self._accelerator_state_name: str = 'none'
     self.started: bool = False
     self.ignition: bool = False
@@ -122,12 +151,13 @@ class UIState:
     self.panda_type: log.PandaState.PandaType = log.PandaState.PandaType.unknown
     self.personality: log.LongitudinalPersonality = log.LongitudinalPersonality.standard
     self.has_longitudinal_control: bool = False
+    self.personality_param: int = log.LongitudinalPersonality.standard
     self.is_body: bool | None = False
     self.CP: car.CarParams | None = None
+    self.mads_enabled = False
+    self.cp_sp_flags = 0
     self.light_sensor: float = -1.0
-    self.tesla_stepped_aside: bool = False  # card stepped aside for Tesla Autosteer/FSD
-    self.park = ParkView()                  # park-offroad: parkd's ParkOffroadState, see lib/park_view.py
-    self._park_state = park_offroad.NONE
+    self.tesla_stepped_aside: bool = False
 
     self._params_thread: threading.Thread | None = None
 
@@ -147,7 +177,7 @@ class UIState:
 
   @property
   def engaged(self) -> bool:
-    return self.started and self.sm["selfdriveState"].enabled
+    return self.started and (self.sm["selfdriveState"].enabled or self.sm["selfdriveStateSP"].mads.enabled)
 
   def is_onroad(self) -> bool:
     return self.started
@@ -155,8 +185,16 @@ class UIState:
   def is_offroad(self) -> bool:
     return not self.started
 
+  @property
+  def started_frame(self) -> int:
+    return self._started_frame
+
+  def received_since_started(self, service: str) -> bool:
+    return self.sm.recv_frame[service] > self._started_frame
+
   def update(self) -> None:
     self.prime_state.start()  # start thread after manager forks ui
+    self.notifications.start()
     if self._params_thread is None:
       self._params_thread = threading.Thread(target=self._params_refresh_worker, daemon=True)
       self._params_thread.start()
@@ -194,9 +232,14 @@ class UIState:
     elif not self.sm.alive["wideRoadCameraState"] or not self.sm.valid["wideRoadCameraState"]:
       self.light_sensor = -1
 
+    if self.sm.updated["modelManagerSP"]:
+      self.chestnut_download = accel_progress.chestnut_download(self.sm["modelManagerSP"])
+      self.chestnut_compiled = chestnut_model_ready()
+    elif not self.sm.alive["modelManagerSP"]:
+      self.chestnut_download = None
+
     # Update started state
     self.started = self.sm["deviceState"].started and self.ignition
-    self.park.update(time.monotonic(), self.started, self.ignition, self._park_state)
 
     # Update body state
     if self.CP is not None and self.is_body != self.CP.notCar:
@@ -213,6 +256,7 @@ class UIState:
         self.status = UIStatus.OVERRIDE
       else:
         self.status = UIStatus.ENGAGED if ss.enabled else UIStatus.DISENGAGED
+      self.steer_status = steer_status(self.status, ss.enabled, self.sm["selfdriveStateSP"].mads)
 
     # Check for engagement state changes
     if self.engaged != self._engaged_prev:
@@ -222,11 +266,14 @@ class UIState:
 
     # Handle onroad/offroad transition
     if self.started != self._started_prev or self.sm.frame == 1:
+      self.status = self.steer_status = UIStatus.DISENGAGED
       if self.started:
-        self.status = UIStatus.DISENGAGED
-        self.started_frame = self.sm.frame
+        self._started_frame = self.sm.frame
         self.started_time = time.monotonic()
-        self.chestnut_present = self.sm["deviceState"].chestnutPresent or (self.chestnut_compiled and self.usb_connected and not usb_host_connected())
+        present = self.sm["deviceState"].chestnutPresent
+        if present != self.chestnut_present:
+          self.chestnut_compiled = chestnut_model_ready()
+        self.chestnut_present = present
 
       for callback in self._offroad_transition_callbacks:
         callback()
@@ -235,14 +282,9 @@ class UIState:
 
   @property
   def jetlink_view(self):
-    """jetlink's snapshot when the chestnut icon is the link's: no chestnut
-    fitted, and something to show. Presence comes from jetlink: the comma is
-    the gadget and enumerates nothing."""
     return self.jetlink if self.jetlink is not None and self.jetlink.shown else None
 
   def _jetlink_state(self, view) -> 'ChestnutState':
-    """ChestnutState for the link: progress and the records offroad, modelV2
-    and the joining model's state onroad (zoompilot ui_state_zp._jetlink_state)."""
     model_seen = self.sm.recv_frame["modelV2"] > self.started_frame
     running_big = self.sm.alive["modelV2"] and self.sm["modelV2"].big
     try:
@@ -251,25 +293,23 @@ class UIState:
       return ChestnutState.DISCONNECTED
 
   def _update_jetlink(self) -> None:
-    """On the params pass, not per frame in a layout; a fitted chestnut owns
-    chestnut_state. As zoompilot ui_state_zp: status() returns a Status with
-    shown=False when the link is off (not None), so the Models toggle is offered."""
+    # status() has shown=False with the link off, so Models still offers it
     try:
       self.jetlink = None if self.sm['deviceState'].chestnutPresent else jetlink_adapter.status()
-      # Highland: no modelDataV2SP; joining state from jetlink's runtime record
       runtime = jetlink_adapter.runtime() if self.jetlink is not None else None
-      self._accelerator_state_name = (getattr(runtime, 'state', None) or 'none') if runtime is not None else 'none'
+      self._accelerator_state_name = getattr(runtime, 'state', None) or 'none'
     except Exception:
       self.jetlink, self._accelerator_state_name = None, 'none'
-    self._enforce_usb_port()
 
-  def _enforce_usb_port(self) -> None:
-    """ADB and Jetlink both need the comma's USB port: the link
-    on turns ADB off, and the developer panels grey its toggle out. As
-    zoompilot ui_state_zp._enforce_usb_port (Params, not adapter.release_adb)."""
-    self.adb_blocked = self.jetlink is not None and self.jetlink.holds_port
-    if self.adb_blocked and self.params.get_bool("AdbEnabled"):
-      self.params.put_bool("AdbEnabled", False, block=True)
+  def _update_accel_progress(self) -> None:
+    try:
+      if not (self.chestnut_present or getattr(self.jetlink, 'present', False)):
+        self.accel_progress = None
+        return
+      mode = 'chestnut' if self.chestnut_present else 'jetlink'
+      self.accel_progress = accel_progress.provisioning(mode, self.chestnut_download, getattr(self.jetlink, 'progress', None))
+    except Exception:
+      self.accel_progress = None
 
   def _update_chestnut_state(self) -> None:
     if (view := self.jetlink_view) is not None:
@@ -278,13 +318,15 @@ class UIState:
 
     detected = self.sm["deviceState"].chestnutPresent
     if not self.started:
+      if detected != self.chestnut_present:
+        self.chestnut_compiled = chestnut_model_ready()
       self.chestnut_present = detected
       self.chestnut_state = (ChestnutState.FAILED if self.chestnut_alert else
                              ChestnutState.READY if detected and self.chestnut_compiled else
                              ChestnutState.UNCOMPILED if detected else ChestnutState.DISCONNECTED)
       return
 
-    model_seen = self.sm.recv_frame["modelV2"] > self.started_frame
+    model_seen = self.received_since_started("modelV2")
     if not self.chestnut_present:
       self.chestnut_state = ChestnutState.DISCONNECTED
     elif not self.chestnut_compiled:
@@ -298,6 +340,11 @@ class UIState:
     else:
       self.chestnut_state = ChestnutState.ACTIVE
 
+  def _update_ui_modes(self) -> None:
+    CP = getattr(self, "CP", None)  # unset during _initialize
+    brand = CP.brand if CP is not None else None
+    self.ui_modes = {k: read_ui_mode(self.params, k, brand) for k in UI_MODE_PARAMS}
+
   def update_params(self) -> None:
     # For slower operations
     # Update longitudinal control state
@@ -310,22 +357,26 @@ class UIState:
         self.has_longitudinal_control = self.CP.openpilotLongitudinalControl
 
     self.recording_audio = self.params.get_bool("RecordAudio") and self.started
-    tesla = park_offroad.get_bool(self.params, "TeslaSession", False)
+    # MADS
+    self.mads_enabled = self.params.get_bool("Mads")
+    cp_sp_bytes = self.params.get("CarParamsSPPersistent")
+    self.cp_sp_flags = messaging.log_from_bytes(cp_sp_bytes, custom.CarParamsSP).flags if cp_sp_bytes else 0
+    tesla = self.CP is not None and self.CP.brand == "tesla"
     self.tesla_stepped_aside = tesla and self.started and tesla_step_aside.stepped_aside(self.params)
-    self._park_state = park_offroad.get_state(self.params) if tesla and park_offroad.enabled(self.params) else park_offroad.NONE
+    self._update_ui_modes()
     self.is_metric = self.params.get_bool("IsMetric")
     self.initial_cruise_speed = self.params.get("InitialCruiseSpeedKph", return_default=True)
     self.always_on_dm = self.params.get_bool("AlwaysOnDM")
+    self.personality_param = self.params.get("LongitudinalPersonality", return_default=True)
     self.navigation_enabled = self.params.get_bool("NavigationEnabled")
     self.nav_destination_set = self.params.get("NavDestination") is not None
-    if not self.chestnut_compiled:
-      self.chestnut_compiled = chestnut_compiled()
     self.chestnut_active = self.params.get("ChestnutActive")
     self.chestnut_loading = self.params.get_bool("ChestnutLoading")
-    self.chestnut_alert = any(self.params.get(k) is not None for k, a in OFFROAD_ALERTS.items() if k.startswith("Offroad_Chestnut") and a["severity"] >= 0)
+    self.chestnut_alert = any(self.params.get(k) is not None for k, a in OFFROAD_ALERTS.items()
+                              if k.startswith("Offroad_Chestnut") and a["severity"] >= 0 and k not in CHESTNUT_MODEL_ALERTS)
     self._update_jetlink()
-    # the Jetson configures the gadget ~25 s after a cold boot, after the one-shot
-    # usb_unknown decision; recognising it late still clears "unknown"
+    self._update_accel_progress()
+    # the Jetson configures the gadget well after a cold boot
     if (view := self.jetlink_view) is not None and view.present and self.usb_unknown:
       self.usb_unknown = False
     now = time.monotonic()
@@ -428,16 +479,11 @@ class Device:
       else:
         clipped_brightness = ((clipped_brightness + 16.0) / 116.0) ** 3.0
 
-      clipped_brightness = float(np.interp(clipped_brightness, [0, 1], [30, 100]))
+      clipped_brightness = float(np.interp(clipped_brightness, [0, 1], [BRIGHTNESS_MIN, 100]))
 
-    park = ui_state.park.brightness(time.monotonic(), ui_state.started, ui_state.light_sensor >= 0)
-    if park == HOLD:
-      brightness = round(self._brightness_filter.x)
-    elif park == JUMP:
-      self._brightness_filter.x = clipped_brightness
-      brightness = round(clipped_brightness)
-    else:
-      brightness = round(self._brightness_filter.update(clipped_brightness))
+    brightness = self._brightness_filter.update(clipped_brightness)
+    gui_app.set_dim(1 - brightness / BACKLIGHT_MIN)
+    brightness = round(max(brightness, BACKLIGHT_MIN))
     if not self._awake:
       brightness = 0
 
@@ -460,8 +506,7 @@ class Device:
         callback()
     self._prev_timed_out = interaction_timeout
 
-    # Tesla step-aside: show the alert for ALERT_S, then the display goes off
-    # (burn-in) for as long as Tesla drives; a touch wakes it for the usual timeout
+    # stepped aside: the display goes off after the alert while Tesla drives; a touch wakes it
     if ui_state.tesla_stepped_aside:
       if self._stepped_aside_t is None:
         self._stepped_aside_t = time.monotonic()
