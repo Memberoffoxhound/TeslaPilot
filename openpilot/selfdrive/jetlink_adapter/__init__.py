@@ -62,6 +62,12 @@ def _adapter_class():
       from openpilot.selfdrive.modeld.helpers import chestnut_present
       return chestnut_present()
 
+    def small_reset(self, small):
+      # modeld swaps each state with its next output, so zero both
+      from jetlink.openpilot.warp import reset_queues
+      queues = [t for name, nxt in small.state_pairs.items() for t in (small.input_queues[name], small.outputs[nxt])]
+      return reset_queues(queues, (small.packed_input,), small.prev_desire)
+
   return Adapter
 
 
