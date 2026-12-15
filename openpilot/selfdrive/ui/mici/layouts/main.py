@@ -146,8 +146,10 @@ class MiciMainLayout(Scroller):
       # offroad: immediately scroll to home, but don't pop nav stack (can stay in settings)
       if ui_state.started:
         self._onroad_time_delay = rl.get_time()
-      elif self._summary.drive is None and not self._summary.begin():
-        self._scroll_to(self._home_layout)
+      else:
+        self._onroad_time_delay = None
+        if self._summary.drive is None and not self._summary.begin():
+          self._scroll_to(self._home_layout)
 
     if self._summary.update(abs(self._onroad_layout.rect.x - self._rect.x) < 1):
       self._scroll_to(self._home_layout)
