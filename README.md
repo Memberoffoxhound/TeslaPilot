@@ -1,115 +1,51 @@
-<div align="center" style="text-align: center;">
+# TeslaPilot
 
-<h1>openpilot</h1>
+TeslaPilot is a hobby fork of [comma.ai openpilot](https://github.com/commaai/openpilot). It should work on any car comma supports, but it's built to give you a great experience on Tesla. This is the `rebase` branch, which follows comma's master closely and carries every TeslaPilot feature on top of it.
 
-<p>
-  <b>openpilot is an operating system for robotics.</b>
-  <br>
-  Currently, it upgrades the driver assistance system in 325+ supported cars.
-</p>
+This is a one-person project. There's no support, and you install it at your own risk.
 
-<h3>
-  <a href="https://docs.comma.ai">Docs</a>
-  <span> · </span>
-  <a href="https://docs.comma.ai/contributing/roadmap/">Roadmap</a>
-  <span> · </span>
-  <a href="https://github.com/commaai/openpilot/blob/master/docs/CONTRIBUTING.md">Contribute</a>
-  <span> · </span>
-  <a href="https://discord.comma.ai">Community</a>
-  <span> · </span>
-  <a href="https://comma.ai/shop">Try it on a comma four</a>
-</h3>
+## Version
 
-Quick start: `bash <(curl -fsSL openpilot.comma.ai)`
+The fork reports version **1.0** and is synced with comma openpilot **1.0** (`5df3948e3`). It needs **AGNOS 20.8**, the same OS comma's 1.0 uses, and installs it on the first boot if your comma needs it.
 
-[![openpilot tests](https://github.com/commaai/openpilot/actions/workflows/tests.yaml/badge.svg)](https://github.com/commaai/openpilot/actions/workflows/tests.yaml)
-[![License: MIT](https://img.shields.io/badge/License-MIT-yellow.svg)](LICENSE)
-[![X Follow](https://img.shields.io/twitter/follow/comma_ai)](https://x.com/comma_ai)
-[![Discord](https://img.shields.io/discord/469524606043160576)](https://discord.comma.ai)
+## What openpilot 1.0 brings
 
-</div>
+The headline of 1.0 is **Autospeed**. On cars where openpilot controls gas and brake, it now picks the speed to drive from the scene. It stops at red lights and goes on green, slows down for curves, and adjusts to the traffic around you. This used to be Experimental mode. It's now out of beta and always on, and your set speed works as a maximum that openpilot won't go over.
 
-<table>
-  <tr>
-    <td><a href="https://youtu.be/NmBfgOanCyk" title="Video By Greer Viau"><img src="https://github.com/commaai/openpilot/assets/8762862/2f7112ae-f748-4f39-b617-fabd689c3772"></a></td>
-    <td><a href="https://youtu.be/VHKyqZ7t8Gw" title="Video By Logan LeGrand"><img src="https://github.com/commaai/openpilot/assets/8762862/92351544-2833-40d7-9e0b-7ef7ae37ec4c"></a></td>
-    <td><a href="https://youtu.be/SUIZYzxtMQs" title="A drive to Taco Bell"><img src="https://github.com/commaai/openpilot/assets/8762862/05ceefc5-2628-439c-a9b2-89ce77dc6f63"></a></td>
-  </tr>
-</table>
+The driving personalities were retuned so that relaxed, standard and aggressive feel more distinct. Sleep detection is always on. The comma four UI got a round of polish, including lighter onroad shadows, a retuned driver face indicator, and a fix so the comma stays on Home after a quick ignition cycle. The small driving model is now the Scarab model, and the big model is Springbock.
 
+## Every TeslaPilot feature is kept
 
-## Using openpilot in a car
+Moving to 1.0 doesn't remove anything. Every feature below works alongside Autospeed and the rest of 1.0.
 
-To use openpilot in a car, you need four things:
-1. **Supported Device:** a comma four, available at [comma.ai/shop/comma-four](https://comma.ai/shop/comma-four).
-2. **Software:** The setup procedure for the comma four allows users to enter a URL for custom software. Use the URL `openpilot.comma.ai` to install the release version.
-3. **Supported Car:** Ensure that you have one of [the 325+ supported cars](docs/CARS.md).
-4. **Car Harness:** You will also need a [car harness](https://comma.ai/shop/car-harness) to connect your comma four to your car.
+- **MADS** (from sunnypilot): steering can stay engaged on its own while you handle gas and brake, and driver monitoring stays at least as strict as stock while it does.
+- **Scroll wheel disengage** (Tesla): stalkless Teslas can press the right scroll wheel to disengage.
+- **Cooperative steering** (Tesla): you can nudge the wheel while engaged and openpilot steers with you. Grab it firmly and it still disengages.
+- **Auto lane change** (from sunnypilot): off by default. When it's on, the blinker alone starts a lane change above 25 mph if the lane is clear.
+- **Step aside for Tesla FSD** (Tesla): on by default. When Autosteer, FSD or Summon is selected or active, TeslaPilot sends nothing to the car until you're back on TACC.
+- **Tesla theme**: a custom onroad view with a compass, a choice of compass size, and Tesla Autopilot blue or openpilot green lane lines.
+- **Drive summary and stats**: a trip card at the end of each drive and day and week stats on Home, all kept on your device.
+- **Jetlink big model**: run a large driving model on an attached Jetson, Mac or iPhone, with a model manager to pick the model.
+- **Reliable installs**: runtime assets ship as normal files, so a fresh install never stalls on missing Git LFS files.
 
-We have detailed instructions for [how to install the harness and device in a car](https://comma.ai/setup). Note that it's possible to run openpilot on [other hardware](https://blog.comma.ai/self-driving-car-for-free/), although it's not plug-and-play.
+## Longitudinal control (gas and brake)
 
+TeslaPilot keeps comma's behavior here exactly. openpilot longitudinal control, and with it Autospeed, is on by default only on cars where comma supports openpilot longitudinal out of the box. On every other car it's an optional developer setting, the same as stock openpilot, and the car's own adaptive cruise handles gas and brake until you turn it on.
 
-### Branches
+Tesla is one of those other cars. Out of the box, Tesla's TACC handles gas and brake and openpilot steers. To let openpilot drive the speed, go to **Settings, developer, alpha longitudinal** and confirm. openpilot restarts if the car is on, and the toggle can't be changed while engaged. comma warns that alpha longitudinal may disable the car's Automatic Emergency Braking, so read that warning before you turn it on. Pressing the brake always disengages openpilot. To go back to Tesla's own TACC, turn **alpha longitudinal** off in the same place.
 
-Running `master` and other branches directly is supported, but it's recommended to run one of the following prebuilt branches:
+## Install
 
-| comma four branch      | comma 3X branch        | URL                                    | description                                                                         |
-|------------------------|------------------------|----------------------------------------|-------------------------------------------------------------------------------------|
-| `release-mici`         | `release-tizi`         | openpilot.comma.ai                     | This is openpilot's release branch.                                                 |
-| `release-mici-staging` | `release-tizi-staging` | openpilot-test.comma.ai                | This is the staging branch for releases. Use it to get new releases slightly early. |
-| `nightly`              | `nightly`              | openpilot-nightly.comma.ai             | This is the bleeding edge development branch. Do not expect this to be stable.      |
-| `nightly-dev`          | `nightly-dev`          | installer.comma.ai/commaai/nightly-dev | Same as nightly, but includes experimental development features for some cars.      |
+On the comma's setup screen, pick **Custom Software** and enter:
 
-For [chestnut](https://comma.ai/shop/chestnut), use the following installer URLs:
+```
+installer.comma.ai/Memberoffoxhound/rebase
+```
 
-| branch                       | URL                                                        | description                                                                         |
-|------------------------------|------------------------------------------------------------|-------------------------------------------------------------------------------------|
-| `nightly-chestnut`           | installer.comma.ai/commaai/nightly-chestnut                | This is the bleeding edge development branch. Do not expect this to be stable.      |
-| `nightly-chestnut-dev`       | installer.comma.ai/commaai/nightly-chestnut-dev            | Same as nightly, but includes experimental development features for some cars.      |
+This branch follows comma's master and can change often. For the tested build, use `installer.comma.ai/Memberoffoxhound/release`. Branch names are case sensitive. To go back to stock openpilot, enter `openpilot.comma.ai`.
 
-## To start developing openpilot
+## Credits and license
 
-openpilot is developed by [comma](https://comma.ai/) and by users like you. We welcome both pull requests and issues on [GitHub](https://github.com/commaai/openpilot).
+TeslaPilot builds on comma's openpilot and ports work from sunnypilot, zoompilot and the Tesla openpilot community. Each ported feature keeps its source's license, see LICENSE, LICENSE.sunnypilot and LICENSE.zoompilot.
 
-* Join the [community Discord](https://discord.comma.ai)
-* Check out [the contributing docs](docs/CONTRIBUTING.md)
-* Check out the [openpilot tools](tools/)
-* Code documentation lives at [docs.comma.ai](https://docs.comma.ai)
-* Information about running openpilot lives on the [community wiki](https://github.com/commaai/openpilot/wiki)
-
-Want to get paid to work on openpilot? [comma is hiring](https://comma.ai/jobs#open-positions) and offers lots of [bounties](https://comma.ai/bounties) for external contributors.
-
-## Safety and Testing
-
-* openpilot observes [ISO26262](https://en.wikipedia.org/wiki/ISO_26262) guidelines, see [SAFETY.md](docs/SAFETY.md) for more details.
-* openpilot has software-in-the-loop [tests](.github/workflows/tests.yaml) that run on every commit.
-* The code enforcing the safety model is written in C, see [opendbc](https://github.com/commaai/opendbc#code-rigor) and [panda](https://github.com/commaai/panda#code-rigor) code rigor for more details.
-* opendbc has software-in-the-loop [safety tests](https://github.com/commaai/opendbc/tree/master/opendbc/safety/tests) for every supported car.
-* Internally, we have a hardware-in-the-loop [test suite](alfred.toml) that builds and tests openpilot on device.
-* panda has additional hardware-in-the-loop [tests](https://github.com/commaai/panda/tree/master/tests/hitl).
-* We run the latest openpilot in a testing closet containing 10 comma devices continuously replaying routes.
-
-<details>
-<summary>MIT Licensed</summary>
-
-openpilot is released under the MIT license. Some parts of the software are released under other licenses as specified.
-
-Any user of this software shall indemnify and hold harmless Comma.ai, Inc. and its directors, officers, employees, agents, stockholders, affiliates, subcontractors and customers from and against all allegations, claims, actions, suits, demands, damages, liabilities, obligations, losses, settlements, judgments, costs and expenses (including without limitation attorneys’ fees and costs) which arise out of, relate to or result from any use of this software by user.
-
-**THIS IS ALPHA QUALITY SOFTWARE FOR RESEARCH PURPOSES ONLY. THIS IS NOT A PRODUCT.
-YOU ARE RESPONSIBLE FOR COMPLYING WITH LOCAL LAWS AND REGULATIONS.
-NO WARRANTY EXPRESSED OR IMPLIED.**
-</details>
-
-<details>
-<summary>User Data and comma Account</summary>
-
-By default, openpilot uploads driving data to our servers. You can also access your data through [comma connect](https://connect.comma.ai/). We use your data to train better models and improve openpilot for everyone.
-
-openpilot is open source software, and users can disable data collection if they wish.
-
-openpilot logs the road-facing cameras, CAN, GPS, IMU, magnetometer, thermal sensors, crashes, and operating system logs.
-The driver-facing camera and microphone are only logged if you explicitly opt-in in settings.
-
-By using openpilot, you agree to [our Privacy Policy](https://comma.ai/privacy). You understand that use of this software or its related services will generate certain types of user data, which may be logged and stored at the sole discretion of comma. By accepting this agreement, you grant an irrevocable, perpetual, worldwide right to comma for the use of this data.
-</details>
+**THIS IS ALPHA QUALITY SOFTWARE FOR RESEARCH PURPOSES ONLY. THIS IS NOT A PRODUCT. YOU ARE RESPONSIBLE FOR COMPLYING WITH LOCAL LAWS AND REGULATIONS. NO WARRANTY EXPRESSED OR IMPLIED.**
