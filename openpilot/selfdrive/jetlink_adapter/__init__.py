@@ -45,11 +45,15 @@ def link_on() -> bool:
 
 
 def chestnut_cable(connected: bool | None = None) -> bool:
-  # a cable counts only with Jetlink off, and a USB host never does
+  # a cable counts unless Jetlink holds the port (usb or ios); wifi leaves it free
   from openpilot.common.hardware.usb import cable_connected, usb_host_connected
   if connected is None:
     connected = cable_connected()
-  return connected and not link_on() and not usb_host_connected()
+  try:
+    link = int((_params_dir() / KEYS.link).read_bytes())
+  except (OSError, ValueError):
+    link = 0
+  return connected and link not in (MODES.index('usb'), MODES.index('ios')) and not usb_host_connected()
 
 
 @functools.cache
