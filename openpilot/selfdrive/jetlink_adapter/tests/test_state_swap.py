@@ -1,4 +1,5 @@
 # the small model reset zeroes both buffers of each swapped recurrent state
+import inspect
 from types import SimpleNamespace
 
 import numpy as np
@@ -39,3 +40,12 @@ def test_reset_zeroes_both_buffers():
     _swap(small)
     _fill(small)
   assert small.outputs['outputs'].numpy().all(), "model outputs are left alone"
+
+
+def test_model_state_keeps_the_swapped_fields():
+  # a comma rename of any field the reset uses should fail here
+  modeld = pytest.importorskip('openpilot.selfdrive.modeld.modeld')
+  src = inspect.getsource(modeld.ModelState)
+  for field in ('state_pairs', 'input_queues', 'outputs', 'packed_input', 'prev_desire'):
+    assert f'self.{field}' in src, field
+  assert 'self.input_queues[name], self.outputs[next_name] = self.outputs[next_name], self.input_queues[name]' in src
