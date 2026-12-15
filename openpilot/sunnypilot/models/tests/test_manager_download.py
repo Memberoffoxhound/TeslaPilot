@@ -793,6 +793,12 @@ class TestBundledFetch(ManagerDownloadTestBase):
     assert self.model.read_bytes() == self.pointer
     assert self.leftovers() == ['big_driving_tinygrad.pkl']
 
+  def test_a_same_size_download_with_another_sha_keeps_the_pointer(self):
+    self.body = bytes(b ^ 0xff for b in self.data)
+    self.manager._fetch_bundled_big_model()
+    assert self.model.read_bytes() == self.pointer
+    assert self.leftovers() == ['big_driving_tinygrad.pkl']
+
   def test_a_failed_pull_keeps_the_pointer_and_clears_downloading(self):
     self.manager._chestnut_alerts["Offroad_ChestnutModelDownloading"] = True
     self.get.side_effect = requests.ConnectionError("offline")
