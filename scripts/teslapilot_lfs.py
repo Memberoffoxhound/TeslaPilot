@@ -1,7 +1,6 @@
 #!/usr/bin/env python3
 # Installable branches carry no Git LFS pointers except the updater and the big model.
 import argparse
-import configparser
 import subprocess
 import sys
 from pathlib import Path
@@ -49,14 +48,9 @@ def read_blobs(repo: Path, shas: list[str]) -> list[bytes]:
   return blobs
 
 
-def fetchexcluded(repo: Path = ROOT) -> set[str]:
-  cp = configparser.ConfigParser()
-  try:
-    cp.read(repo / '.lfsconfig')
-    raw = cp.get('lfs', 'fetchexclude', fallback='')
-  except configparser.Error:
-    raw = ''
-  return {x.strip() for x in raw.split(',') if x.strip()}
+def indexed(repo: Path, paths) -> set[str]:
+  out = subprocess.run(['git', 'ls-files', '-z', '--', *paths], cwd=repo, capture_output=True, check=True).stdout.decode()
+  return set(filter(None, out.split('\0')))
 
 
 def lfs_tracked(repo: Path, path: str) -> bool:
@@ -65,10 +59,10 @@ def lfs_tracked(repo: Path, path: str) -> bool:
 
 
 def problems(repo: Path = ROOT, found: list[str] | None = None) -> list[str]:
-  found, excluded = pointers(repo) if found is None else found, fetchexcluded(repo)
+  found = pointers(repo) if found is None else found
   errs = [f'{p}: Git LFS pointer in an installable branch' for p in found if p not in FETCHED]
-  errs += [f'{p}: pointer must be filter=lfs and not fetchexcluded (updated would leave it a pointer)'
-           for p in sorted(FETCHED & set(found)) if p in excluded or not lfs_tracked(repo, p)]
+  errs += [f'{p}: must be an LFS pointer' for p in sorted(indexed(repo, FETCHED) - set(found))]
+  errs += [f'{p}: pointer must be filter=lfs' for p in sorted(FETCHED & set(found)) if not lfs_tracked(repo, p)]
   for sm in SUBMODULES:
     d = repo / sm
     if (d / '.git').exists():
@@ -80,7 +74,7 @@ def fix(repo: Path = ROOT) -> int:
   bad = [p for p in pointers(repo) if p not in FETCHED]
   if not bad:
     return 0
-  subprocess.run(['git', 'lfs', 'pull', '--include', ','.join(bad), '--exclude', ''], cwd=repo, check=True)
+  subprocess.run([str(repo / 'tools/lfs.sh'), 'pull', '--exclude', BIG_MODEL], cwd=repo, check=True)
   still = [p for p in bad if is_lfs_pointer(repo / p)]
   if still:
     print('still pointers after pull (add an exemption line in .gitattributes?):', *still, sep='\n  ')
