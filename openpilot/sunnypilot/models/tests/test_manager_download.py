@@ -678,56 +678,78 @@ class TestBigModelSlotWithoutChestnut(ManagerDownloadTestBase):
 
 
 class TestDefaultBigModel(ManagerDownloadTestBase):
-  # installs leave the bundled big pkl out (an LFS pointer), so a chestnut with an empty
-  # big slot downloads the Default bundle (ModelManagerSP._fetch_big_model_files)
+  # an empty big slot runs comma's bundled big model, pulled from LFS if it is a pointer
 
   def setUp(self):
     super().setUp()
     self.store: dict = {}
     self.manager.params.get.side_effect = lambda key, *a, **k: self.store.get(key)
     self.manager.params.put.side_effect = lambda key, value, *a, **k: self.store.__setitem__(key, value)
+    self.manager._bundled_pull_started = False
+    self.manager._chestnut_alerts = dict.fromkeys(manager_module.CHESTNUT_ALERTS)
+    self.calls: list = []
+    self.enterContext(mock.patch.object(manager_module.subprocess, 'run', side_effect=lambda cmd, **k: self.calls.append(cmd)))
+    self.enterContext(mock.patch.object(manager_module.threading, 'Thread', side_effect=lambda target, daemon: mock.Mock(start=target)))
+    self.pointer = self.enterContext(mock.patch.object(manager_module, 'is_lfs_pointer', return_value=True))
     self.reset()
 
   def reset(self):
     self.store.clear()
+    self.calls.clear()
     self.manager.params.put.reset_mock()
     self.manager._big_files_checked = set()
+    self.manager._bundled_pull_started = False
     self.manager.chestnut_present, self.manager.chestnut_seen, self.manager.online = True, False, True
-    self.manager.source_models = {"chestnut": [ModelParser.parse_models(
-      {"bundles": [manifest_bundle("mdmv3", DEFAULT_BIG_MODEL_REF, is_big=True)]})[0]]}
 
   def queued(self) -> list:
     return [c.args[1] for c in self.manager.params.put.call_args_list if c.args[0] == "ModelManager_DownloadRef"]
 
-  def test_an_empty_slot_queues_the_default_once(self):
+  def test_an_empty_slot_pulls_the_bundled_model_once_and_queues_nothing(self):
     self.manager._fetch_big_model_files()
-    self.store.clear()  # the download failed: the slot is still empty
     self.manager._fetch_big_model_files()
-    assert self.queued() == [DEFAULT_BIG_MODEL_REF]
+    assert len(self.calls) == 1
+    assert self.calls[0][1:] == ['pull', '--exclude', 'openpilot/common/hardware/comma/updater']
+    assert self.calls[0][0].endswith('tools/lfs.sh')
+    assert self.queued() == []
 
-  def test_a_chestnut_seen_before_queues_it_too(self):
+  def test_a_chestnut_seen_before_pulls_it_too(self):
     self.manager.chestnut_present, self.manager.chestnut_seen = False, True
     self.manager._fetch_big_model_files()
-    assert self.queued() == [DEFAULT_BIG_MODEL_REF]
+    assert len(self.calls) == 1
 
-  def test_nothing_is_queued_when_it_should_not_be(self):
+  def test_a_real_bundled_model_is_not_pulled(self):
+    self.pointer.return_value = False
+    self.manager._fetch_big_model_files()
+    assert self.calls == []
+
+  def test_nothing_is_pulled_when_it_should_not_be(self):
     for change in (lambda: setattr(self.manager, 'chestnut_present', False),   # never had a chestnut: Jetlink only
-                   lambda: setattr(self.manager, 'online', False),             # the once is not spent offline
-                   lambda: self.store.__setitem__(ACTIVE_BUNDLE_KEYS["chestnut"], {"ref": "picked"}),
-                   lambda: self.store.__setitem__("ModelManager_DownloadRef", "other"),
-                   lambda: self.manager.source_models.__setitem__("chestnut", [])):   # catalog not loaded
+                   lambda: setattr(self.manager, 'online', False),
+                   lambda: self.store.__setitem__("ModelManager_DownloadRef", "other")):
       self.reset()
       change()
       self.manager._fetch_big_model_files()
-      assert self.queued() == []
+      assert self.calls == []
+
+  def test_a_saved_pick_is_left_alone(self):
+    self.store[ACTIVE_BUNDLE_KEYS["chestnut"]] = {"ref": DEFAULT_BIG_MODEL_REF}
+    with mock.patch.object(manager_module, 'get_selected_bundle', return_value=None):
+      self.manager._fetch_big_model_files()
+    assert self.calls == []
+    assert self.store[ACTIVE_BUNDLE_KEYS["chestnut"]] == {"ref": DEFAULT_BIG_MODEL_REF}
 
   def test_the_missing_alert_follows_what_the_chestnut_can_run(self):
-    for owner, runnable, shown in ((True, None, True), (True, object(), False), (False, None, False)):
+    for owner, pick, runnable, compiled, shown in ((True, None, None, False, True), (True, None, None, True, False),
+                                                   (True, {"ref": "picked"}, None, False, True),
+                                                   (True, {"ref": "picked"}, object(), False, False), (False, None, None, False, False)):
+      self.store.clear()
+      if pick is not None:
+        self.store[ACTIVE_BUNDLE_KEYS["chestnut"]] = pick
       self.manager.chestnut_present = owner
-      with mock.patch.object(manager_module, 'get_active_bundle', return_value=runnable):
+      with mock.patch.object(manager_module, 'get_active_bundle', return_value=runnable), \
+           mock.patch.object(manager_module, 'chestnut_compiled', return_value=compiled):
         self.manager._update_missing_alert()
       assert self.manager._chestnut_alerts["Offroad_ChestnutModelMissing"] is shown
-
 
 
 @unittest.skipUnless(os.environ.get('RUN_INTEGRATION_TESTS'), 'requires external network')

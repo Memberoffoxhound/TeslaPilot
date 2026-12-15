@@ -1,6 +1,7 @@
 # Ported from sunnypilot, see LICENSE.sunnypilot.
 # Downloads the chestnut big model into Paths.model_root(), keeps the pick and clears the cache on request.
 import asyncio
+import subprocess
 import os
 import re
 import threading
@@ -8,6 +9,8 @@ import time
 from concurrent.futures import ThreadPoolExecutor
 
 import requests
+from openpilot.common.basedir import BASEDIR
+from openpilot.common.lfs_pointer import is_lfs_pointer
 from openpilot.common.params import Params
 from openpilot.common.realtime import Ratekeeper
 from openpilot.common.swaglog import cloudlog
@@ -20,7 +23,7 @@ from openpilot.sunnypilot.models.fetcher import ModelFetcher
 from openpilot.sunnypilot.models.fetcher_zp import ModelFetcherZP
 from openpilot.sunnypilot.models.helpers import (ACTIVE_BUNDLE_KEYS, _bundle_is_valid_locally, get_active_bundle, get_selected_bundle,
                                                   resolve_bundle_by_ref, validate_active_bundles, verify_file)
-from openpilot.sunnypilot.models.model_name import DEFAULT_BIG_MODEL_REF
+from openpilot.selfdrive.modeld.helpers import chestnut_compiled, modeld_pkl_path
 
 # (connect, read) seconds. read is per-request inactivity, not a total cap
 DOWNLOAD_TIMEOUT = (30, 30)
@@ -37,6 +40,7 @@ SPEED_SMOOTHING = 0.7  # weight of the previous speed sample in the published sp
 SPEED_FLOOR = 0.05 * 1024 ** 2  # bytes/s; anything slower would only display as 0.0 MB/s, so it reads as no rate
 # what the comma says about the chestnut's model offroad; the downloading one pulses the chestnut icon
 CHESTNUT_ALERTS = ("Offroad_ChestnutModelDownloading", "Offroad_ChestnutModelMissing")
+UPDATER = "openpilot/common/hardware/comma/updater"
 
 
 class DownloadCancelled(Exception):
@@ -139,6 +143,7 @@ class ModelManagerSP:
     self._download_start_times: dict[str, float] = {}  # Track start time per model
     self._download_ref: bytes | str | None = None
     self._big_files_checked: set[str] = set()  # refs whose files were looked for with a chestnut fitted
+    self._bundled_pull_started = False
     # the manager stops mid-download when the comma goes onroad, so start with both alerts down
     self._chestnut_alerts: dict[str, bool | None] = dict.fromkeys(CHESTNUT_ALERTS)
     for name in CHESTNUT_ALERTS:
@@ -376,30 +381,48 @@ class ModelManagerSP:
   def _fetch_big_model_files(self) -> None:
     # the pick is stored without files where no chestnut can run it (an accelerator fetches its own
     # form by ref); here they are fetched once a chestnut is fitted now or was (ChestnutSeen), or
-    # again if missing. An empty slot fetches the Default bundle, since the bundled big model is
-    # left out. Once per ref per process, online only, so a failing download does not spin
+    # again if missing. An empty slot runs comma's bundled big model, pulled if it is a pointer.
+    # Once per ref per process, online only, so a failing download does not spin
     if not self.chestnut_owner or not self.online:
       return
     if self.params.get("ModelManager_DownloadRef") is not None:
       return
     raw = self.params.get(ACTIVE_BUNDLE_KEYS["chestnut"])
-    ref = raw.get("ref") if isinstance(raw, dict) else DEFAULT_BIG_MODEL_REF
+    if not isinstance(raw, dict):
+      self._pull_bundled_big_model()
+      return
+    ref = raw.get("ref")
     if ref in self._big_files_checked:
       return   # the raw ref first: parsing the slot every tick is not worth a set lookup
-    if ref == DEFAULT_BIG_MODEL_REF and not isinstance(raw, dict):
-      if not any(bundle.ref == ref for bundle in self.source_models.get("chestnut", [])):
-        return  # the catalog has not loaded yet
-      bundle = None
-    elif (bundle := get_selected_bundle(self.params, "chestnut")) is None:
+    if (bundle := get_selected_bundle(self.params, "chestnut")) is None:
       return
     self._big_files_checked.add(ref)
-    if bundle is None or not _bundle_is_valid_locally(bundle):
-      cloudlog.warning(f"Fetching the files of the big model {bundle.displayName if bundle else 'Default'} for the chestnut")
+    if not _bundle_is_valid_locally(bundle):
+      cloudlog.warning(f"Fetching the files of the big model {bundle.displayName} for the chestnut")
       self.params.put("ModelManager_DownloadRef", ref)
+
+  def _pull_bundled_big_model(self) -> None:
+    # lfs.py checks the download's sha256 against the pointer oid; the updater is left as it is
+    if getattr(self, '_bundled_pull_started', False) or not is_lfs_pointer(modeld_pkl_path(chestnut=True)):
+      return
+    self._bundled_pull_started = True
+    self._set_chestnut_alert("Offroad_ChestnutModelDownloading", True)
+
+    def pull():
+      try:
+        subprocess.run([os.path.join(BASEDIR, "tools/lfs.sh"), "pull", "--exclude", UPDATER], cwd=BASEDIR, check=False)
+      finally:
+        self._set_chestnut_alert("Offroad_ChestnutModelDownloading", False)
+    threading.Thread(target=pull, daemon=True).start()
 
   def _update_missing_alert(self) -> None:
     # nothing the chestnut can run: offline, or a download that failed until the next drive
-    missing = self.chestnut_owner and get_active_bundle(self.params, chestnut=True) is None
+    raw = self.params.get(ACTIVE_BUNDLE_KEYS["chestnut"])
+    if not isinstance(raw, dict):
+      ready = chestnut_compiled()
+    else:
+      ready = get_active_bundle(self.params, chestnut=True) is not None or chestnut_compiled()
+    missing = self.chestnut_owner and not ready
     self._set_chestnut_alert("Offroad_ChestnutModelMissing", missing)
 
   def _process_download_requests(self) -> None:
