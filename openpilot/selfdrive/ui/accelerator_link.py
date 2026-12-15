@@ -11,7 +11,7 @@ LINK_MODE_TITLES = {"off": "Off", "usb": "USB", "ios": "iOS"}
 
 
 def link_mode() -> str:
-  # the JetlinkLink setting as stored, one of MODES: shown even when jetlink cannot run,
+  # the JetlinkLink setting as stored, a MODES entry or wifi: shown even when jetlink cannot run,
   # so a link that will not start can be turned off
   index = ui_state.params.get(KEYS.link, return_default=True)
   if index == WIFI:
