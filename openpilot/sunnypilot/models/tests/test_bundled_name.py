@@ -47,3 +47,11 @@ def test_script_names_the_newest_model():
 
 def test_committed_name_matches_the_bundled_model():
   assert model_name.bundled_big_model_name() == 'Springbock'
+
+
+def test_default_label_by_hardware():
+  from types import SimpleNamespace
+  from openpilot.selfdrive import jetlink_adapter
+  assert jetlink_adapter.default_big_model(True, None) == 'Springbock'
+  assert jetlink_adapter.default_big_model(False, SimpleNamespace(default_model='Jetlink Pick')) == 'Jetlink Pick'
+  assert jetlink_adapter.default_big_model(False, None) == 'Light Speed 2'
