@@ -38,7 +38,9 @@ def big_bundles():
 
 def default_model_name() -> str:
   # an empty slot: comma's bundled big model for a chestnut, jetlink's default without one
-  return f"{jetlink_adapter.default_big_model(ui_state.chestnut_present, ui_state.jetlink)} (default)"
+  # the chestnut can be unpowered offroad, so ChestnutSeen counts too
+  chestnut = ui_state.chestnut_present or ui_state.params.get_bool("ChestnutSeen")
+  return f"{jetlink_adapter.default_big_model(chestnut, ui_state.jetlink)} (default)"
 
 
 def big_model_state() -> str | None:
