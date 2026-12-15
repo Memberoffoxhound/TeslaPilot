@@ -66,7 +66,8 @@ def test_api_and_modes_match_jetlink():
   jl = pytest.importorskip('jetlink.openpilot')
   from jetlink.openpilot import interface
   assert jl.API == ja.API == 4
-  assert interface.MODES == ja.MODES
+  # jetlink adds wifi after these, set over SSH only
+  assert interface.MODES == (*ja.MODES, 'wifi')
 
 
 def test_conformance():
