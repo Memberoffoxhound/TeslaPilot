@@ -11,6 +11,9 @@ import math
 import os
 import random
 import re
+import shutil
+import subprocess
+from pathlib import Path
 import requests
 import tempfile
 import threading
@@ -20,6 +23,7 @@ from typing import Any
 from unittest import mock
 
 from openpilot.cereal import custom
+from openpilot.common.basedir import BASEDIR
 from openpilot.common.test import OpenpilotTestCase
 from openpilot.sunnypilot.models import manager as manager_module
 from openpilot.sunnypilot.models.fetcher import ModelFetcher, ModelParser, get_cached_bundles
@@ -688,7 +692,7 @@ class TestDefaultBigModel(ManagerDownloadTestBase):
     self.manager._bundled_pull_started = False
     self.manager._chestnut_alerts = dict.fromkeys(manager_module.CHESTNUT_ALERTS)
     self.calls: list = []
-    self.enterContext(mock.patch.object(manager_module.subprocess, 'run', side_effect=lambda cmd, **k: self.calls.append(cmd)))
+    self.enterContext(mock.patch.object(manager_module.ModelManagerSP, '_fetch_bundled_big_model', side_effect=lambda: self.calls.append('fetch')))
     self.enterContext(mock.patch.object(manager_module.threading, 'Thread', side_effect=lambda target, daemon: mock.Mock(start=target)))
     self.pointer = self.enterContext(mock.patch.object(manager_module, 'is_lfs_pointer', return_value=True))
     self.reset()
@@ -707,9 +711,7 @@ class TestDefaultBigModel(ManagerDownloadTestBase):
   def test_an_empty_slot_pulls_the_bundled_model_once_and_queues_nothing(self):
     self.manager._fetch_big_model_files()
     self.manager._fetch_big_model_files()
-    assert len(self.calls) == 1
-    assert self.calls[0][1:] == ['pull', '--exclude', 'openpilot/common/hardware/comma/updater']
-    assert self.calls[0][0].endswith('tools/lfs.sh')
+    assert self.calls == ['fetch']
     assert self.queued() == []
 
   def test_a_chestnut_seen_before_pulls_it_too(self):
@@ -750,6 +752,80 @@ class TestDefaultBigModel(ManagerDownloadTestBase):
            mock.patch.object(manager_module, 'chestnut_compiled', return_value=compiled):
         self.manager._update_missing_alert()
       assert self.manager._chestnut_alerts["Offroad_ChestnutModelMissing"] is shown
+
+class TestBundledFetch(ManagerDownloadTestBase):
+  # the bundled big model comes straight from the LFS bucket, verified against its pointer
+
+  def setUp(self):
+    super().setUp()
+    self.dir = Path(tempfile.mkdtemp())
+    self.addCleanup(shutil.rmtree, self.dir)
+    self.data = b'real bundled model' * 100
+    self.oid = hashlib.sha256(self.data).hexdigest()
+    self.model = self.dir / 'big_driving_tinygrad.pkl'
+    self.pointer = f'version https://git-lfs.github.com/spec/v1\noid sha256:{self.oid}\nsize {len(self.data)}\n'.encode()
+    self.model.write_bytes(self.pointer)
+    self.enterContext(mock.patch.object(manager_module, 'modeld_pkl_path', return_value=self.model))
+    self.manager._chestnut_alerts = dict.fromkeys(manager_module.CHESTNUT_ALERTS)
+    self.body = self.data
+
+    def get(url, **kw):
+      self.url = url
+      resp = mock.MagicMock()
+      resp.__enter__.return_value = resp
+      resp.iter_content.side_effect = lambda n: iter([self.body[:500], self.body[500:]])
+      return resp
+    self.get = self.enterContext(mock.patch.object(manager_module.requests, 'get', side_effect=get))
+
+  def leftovers(self):
+    return sorted(p.name for p in self.dir.iterdir())
+
+  def test_a_good_download_replaces_the_pointer(self):
+    self.manager._fetch_bundled_big_model()
+    assert self.model.read_bytes() == self.data
+    assert self.url.endswith(self.oid)
+    assert self.leftovers() == ['big_driving_tinygrad.pkl']
+    assert self.manager._chestnut_alerts["Offroad_ChestnutModelDownloading"] is False
+
+  def test_a_bad_download_keeps_the_pointer(self):
+    self.body = b'wrong' * 100
+    self.manager._fetch_bundled_big_model()
+    assert self.model.read_bytes() == self.pointer
+    assert self.leftovers() == ['big_driving_tinygrad.pkl']
+
+  def test_a_failed_pull_keeps_the_pointer_and_clears_downloading(self):
+    self.manager._chestnut_alerts["Offroad_ChestnutModelDownloading"] = True
+    self.get.side_effect = requests.ConnectionError("offline")
+    self.manager._fetch_bundled_big_model()
+    self.manager.chestnut_present, self.manager.online = True, True
+    self.manager.params.get.side_effect = lambda key, *a, **k: None
+    with mock.patch.object(manager_module, 'chestnut_compiled', return_value=False), \
+         mock.patch.object(manager_module, 'get_active_bundle', return_value=None):
+      self.manager._update_missing_alert()
+    assert self.model.read_bytes() == self.pointer
+    assert self.manager._chestnut_alerts["Offroad_ChestnutModelDownloading"] is False
+    assert self.manager._chestnut_alerts["Offroad_ChestnutModelMissing"] is True
+
+  def test_the_download_has_an_overall_timeout(self):
+    ticks = iter([0, 0, manager_module.BUNDLED_PULL_TIMEOUT + 1])
+    with mock.patch.object(manager_module.time, 'monotonic', side_effect=lambda: next(ticks)):
+      self.manager._fetch_bundled_big_model()
+    assert self.model.read_bytes() == self.pointer
+    assert self.leftovers() == ['big_driving_tinygrad.pkl']
+    assert self.manager._chestnut_alerts["Offroad_ChestnutModelDownloading"] is False
+
+  def test_the_fetch_leaves_git_alone(self):
+    # launch skips a staged update when anything in .git is newer than .overlay_init
+    git_dir = Path(subprocess.run(['git', 'rev-parse', '--absolute-git-dir'], cwd=BASEDIR, capture_output=True, text=True, check=True).stdout.strip())
+    paths = [git_dir, *git_dir.rglob('*')]
+    before = {p: p.stat().st_mtime_ns for p in paths if p.exists()}
+    overlay_ns = max(before.values()) + 10**9
+    self.manager._fetch_bundled_big_model()
+    assert self.model.read_bytes() == self.data
+    after = {p: p.stat().st_mtime_ns for p in [git_dir, *git_dir.rglob('*')] if p.exists()}
+    newer = [str(p) for p, t in after.items() if t > overlay_ns or before.get(p) != t]
+    assert newer == []
+
 
 
 @unittest.skipUnless(os.environ.get('RUN_INTEGRATION_TESTS'), 'requires external network')

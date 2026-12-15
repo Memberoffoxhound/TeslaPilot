@@ -1,7 +1,8 @@
 # Ported from sunnypilot, see LICENSE.sunnypilot.
 # Downloads the chestnut big model into Paths.model_root(), keeps the pick and clears the cache on request.
 import asyncio
-import subprocess
+import hashlib
+import tempfile
 import os
 import re
 import threading
@@ -9,7 +10,6 @@ import time
 from concurrent.futures import ThreadPoolExecutor
 
 import requests
-from openpilot.common.basedir import BASEDIR
 from openpilot.common.lfs_pointer import is_lfs_pointer
 from openpilot.common.params import Params
 from openpilot.common.realtime import Ratekeeper
@@ -40,7 +40,8 @@ SPEED_SMOOTHING = 0.7  # weight of the previous speed sample in the published sp
 SPEED_FLOOR = 0.05 * 1024 ** 2  # bytes/s; anything slower would only display as 0.0 MB/s, so it reads as no rate
 # what the comma says about the chestnut's model offroad; the downloading one pulses the chestnut icon
 CHESTNUT_ALERTS = ("Offroad_ChestnutModelDownloading", "Offroad_ChestnutModelMissing")
-UPDATER = "openpilot/common/hardware/comma/updater"
+BUNDLED_PULL_TIMEOUT = 1800  # seconds for the whole bundled big model download
+LFS_BUCKET_URL = "https://huggingface.co/buckets/commaai/openpilot-lfs/resolve/sha256/"
 
 
 class DownloadCancelled(Exception):
@@ -402,18 +403,45 @@ class ModelManagerSP:
       self.params.put("ModelManager_DownloadRef", ref)
 
   def _pull_bundled_big_model(self) -> None:
-    # lfs.py checks the download's sha256 against the pointer oid; the updater is left as it is
-    if getattr(self, '_bundled_pull_started', False) or not is_lfs_pointer(modeld_pkl_path(chestnut=True)):
+    # fetched straight from the LFS bucket, so .git stays untouched and a staged update still installs
+    if self._bundled_pull_started or not is_lfs_pointer(modeld_pkl_path(chestnut=True)):
       return
     self._bundled_pull_started = True
     self._set_chestnut_alert("Offroad_ChestnutModelDownloading", True)
+    threading.Thread(target=self._fetch_bundled_big_model, daemon=True).start()
 
-    def pull():
-      try:
-        subprocess.run([os.path.join(BASEDIR, "tools/lfs.sh"), "pull", "--exclude", UPDATER], cwd=BASEDIR, check=False)
-      finally:
-        self._set_chestnut_alert("Offroad_ChestnutModelDownloading", False)
-    threading.Thread(target=pull, daemon=True).start()
+  def _fetch_bundled_big_model(self) -> None:
+    # the pointer's oid is the sha256; written to a temp file beside it and renamed only when it matches
+    path = modeld_pkl_path(chestnut=True)
+    tmp = None
+    try:
+      pointer = path.read_bytes().decode()
+      oid = re.search(r"oid sha256:([0-9a-f]{64})", pointer)[1]
+      size = int(re.search(r"size (\d+)", pointer)[1])
+      deadline = time.monotonic() + BUNDLED_PULL_TIMEOUT
+      sha = hashlib.sha256()
+      written = 0
+      with requests.get(LFS_BUCKET_URL + oid, stream=True, timeout=DOWNLOAD_TIMEOUT) as r:
+        r.raise_for_status()
+        with tempfile.NamedTemporaryFile(dir=path.parent, prefix=f".{path.name}-", delete=False) as out:
+          tmp = out.name
+          for chunk in r.iter_content(1024 * 1024):
+            if time.monotonic() > deadline:
+              raise TimeoutError("bundled big model download timed out")
+            out.write(chunk)
+            sha.update(chunk)
+            written += len(chunk)
+      if written != size or sha.hexdigest() != oid:
+        raise ValueError("bundled big model does not match its pointer")
+      os.chmod(tmp, path.stat().st_mode & 0o777)
+      os.replace(tmp, path)
+      tmp = None
+    except Exception as e:
+      cloudlog.exception(f"bundled big model download failed: {e}")
+    finally:
+      if tmp is not None:
+        os.remove(tmp)
+      self._set_chestnut_alert("Offroad_ChestnutModelDownloading", False)
 
   def _update_missing_alert(self) -> None:
     # nothing the chestnut can run: offline, or a download that failed until the next drive
