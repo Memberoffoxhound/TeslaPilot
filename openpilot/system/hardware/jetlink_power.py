@@ -28,7 +28,7 @@ class JetlinkPower:
     if device_state is not None and self.params is not None:
       if not self._chestnut_boot:
         self._chestnut_boot = True
-        if not device_state.chestnutPresent and not (self.params.get("JetlinkLink", return_default=True) or 0):
+        if not device_state.chestnutPresent and self.params.get("JetlinkLink", return_default=True) not in (jetlink_adapter.USB, jetlink_adapter.IOS):
           if self.chestnut_seen:
             self.chestnut_seen = False
             self.params.put_bool("ChestnutSeen", False)

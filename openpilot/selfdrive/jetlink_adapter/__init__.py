@@ -16,6 +16,7 @@ OWNER = 'jetlinkd'
 
 # jetlink.openpilot.MODES, so the panels build the setting without a jetlink checkout
 MODES = ('off', 'usb', 'ios')
+USB, IOS = MODES.index('usb'), MODES.index('ios')
 # jetlink's wifi, set over SSH only, so not in the panels
 WIFI = len(MODES)
 

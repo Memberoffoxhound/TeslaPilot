@@ -1,6 +1,9 @@
 # ChestnutSeen: latched once a chestnut enumerates, so the model manager fetches its model offroad
 from types import SimpleNamespace
 
+import pytest
+
+from openpilot.selfdrive import jetlink_adapter as ja
 from openpilot.system.hardware.jetlink_power import JetlinkPower
 
 
@@ -75,5 +78,20 @@ def test_off_path_only_at_boot():
   power = JetlinkPower(params=params)
   _alerts(power, True)
   assert params.store["ChestnutSeen"] and power.chestnut_seen
+  _alerts(power, False)
+  assert params.store["ChestnutSeen"] and power.chestnut_seen
+
+
+@pytest.mark.parametrize('link', [ja.WIFI, ja.WIFI + 1])
+def test_clears_when_jetlink_leaves_the_port_at_boot(link):
+  params = _Params(seen=True, link=link)
+  power = JetlinkPower(params=params)
+  _alerts(power, False)
+  assert not params.store["ChestnutSeen"] and not power.chestnut_seen
+
+
+def test_keeps_when_ios_link_at_boot():
+  params = _Params(seen=True, link=ja.IOS)
+  power = JetlinkPower(params=params)
   _alerts(power, False)
   assert params.store["ChestnutSeen"] and power.chestnut_seen
