@@ -11,6 +11,7 @@ PROBE = textwrap.dedent('''
   from types import SimpleNamespace
   from openpilot.common.params import Params
   from openpilot.cereal import custom
+  from openpilot.selfdrive import jetlink_adapter as ja
 
   params = Params()
   class CS(Enum):
@@ -98,7 +99,7 @@ PROBE = textwrap.dedent('''
   lay._download_frame = -1
   lay._update_state()
   out["link_visible_no_chestnut"] = lay.link_toggle.is_visible
-  params.put("JetlinkLink", 3, block=True)
+  params.put("JetlinkLink", ja.WIFI, block=True)
   lay._download_frame = -1
   lay._update_state()
   lay.show_event()

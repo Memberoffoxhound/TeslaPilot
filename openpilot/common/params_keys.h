@@ -151,7 +151,7 @@ inline static std::unordered_map<std::string, ParamKeyAttributes> keys = {
     {"ChestnutActive", {CLEAR_ON_MANAGER_START | CLEAR_ON_OFFROAD_TRANSITION | CLEAR_ON_IGNITION_ON, BOOL}},
     {"ChestnutLoading", {CLEAR_ON_MANAGER_START | CLEAR_ON_OFFROAD_TRANSITION | CLEAR_ON_IGNITION_ON, BOOL}},
     {"AcceleratorProgress", {CLEAR_ON_MANAGER_START, JSON}},
-    {"JetlinkLink", {PERSISTENT, INT, "0"}},  // 0 off, 1 usb, 2 ios
+    {"JetlinkLink", {PERSISTENT, INT, "0"}},  // 0 off, 1 usb, 2 ios, 3 wifi
     {"JetlinkSpec", {PERSISTENT, JSON}},
     {"JetlinkChargePhone", {PERSISTENT, BOOL, "0"}},
     {"Offroad_AcceleratorUnavailable", {CLEAR_ON_MANAGER_START, JSON}},

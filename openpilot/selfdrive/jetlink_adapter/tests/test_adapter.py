@@ -34,13 +34,14 @@ def test_top_level_is_stdlib_only():
 
 def test_link_on_reads_the_file(params_root):
   assert not ja.link_on()
-  _write_link(params_root, 1)
+  _write_link(params_root, ja.USB)
   assert ja.link_on()
+  # wifi is on, but leaves the USB port free
   _write_link(params_root, ja.WIFI)
   assert ja.link_on()
   _write_link(params_root, ja.WIFI + 1)
   assert not ja.link_on()
-  _write_link(params_root, 0)
+  _write_link(params_root, ja.OFF)
   assert not ja.link_on()
 
 
@@ -62,7 +63,7 @@ def test_off_answers_as_the_link_off(params_root):
 
 
 def test_chestnut_wins(params_root):
-  _write_link(params_root, 2)
+  _write_link(params_root, ja.IOS)
   assert ja.prepare(True) is False
 
 
@@ -143,30 +144,24 @@ def test_launch_draws_nothing_from_the_port_from_boot():
   assert src.index('ln -sfn jetlink_repo/jetlink jetlink') < src.index(line) < src.index('agnos_init\n  fi')
 
 
-@pytest.mark.parametrize('cable,link,counted', [(False, 0, False), (True, 0, True), (True, 1, False), (True, 2, False),
+@pytest.mark.parametrize('cable,link,counted', [(False, ja.OFF, False), (True, ja.OFF, True), (True, None, True),
+                                               (True, ja.USB, False), (True, ja.IOS, False),
                                                (True, ja.WIFI, True), (True, ja.WIFI + 1, True)])
 def test_the_cable_counts_unless_the_link_holds_the_port(params_root, monkeypatch, cable, link, counted):
   from openpilot.common.hardware import usb
   monkeypatch.setattr(usb, 'cable_connected', lambda: cable)
   monkeypatch.setattr(usb, 'usb_host_connected', lambda: False)
-  _write_link(params_root, link)
+  if link is None:
+    (params_root / 'JetlinkLink').unlink(missing_ok=True)  # never set
+  else:
+    _write_link(params_root, link)
   assert ja.chestnut_cable() is counted
-
-
-def test_wifi_is_not_a_cable_link(params_root, monkeypatch):
-  # wifi is on, but the USB port is free for a chestnut
-  from openpilot.common.hardware import usb
-  monkeypatch.setattr(usb, 'cable_connected', lambda: True)
-  monkeypatch.setattr(usb, 'usb_host_connected', lambda: False)
-  _write_link(params_root, ja.WIFI)
-  assert ja.link_on()
-  assert ja.chestnut_cable() is True
 
 
 def test_a_usb_host_is_never_a_chestnut_cable(params_root, monkeypatch):
   from openpilot.common.hardware import usb
   monkeypatch.setattr(usb, 'usb_host_connected', lambda: True)
-  _write_link(params_root, 0)
+  _write_link(params_root, ja.OFF)
   assert ja.chestnut_cable(True) is False
 
 

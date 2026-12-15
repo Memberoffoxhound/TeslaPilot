@@ -16,6 +16,7 @@ OWNER = 'jetlinkd'
 
 # jetlink.openpilot.MODES, so the panels build the setting without a jetlink checkout
 MODES = ('off', 'usb', 'ios')
+OFF = MODES.index('off')
 USB, IOS = MODES.index('usb'), MODES.index('ios')
 # jetlink's wifi, set over SSH only, so not in the panels
 WIFI = len(MODES)
@@ -38,11 +39,16 @@ def _params_dir() -> Path:
   return Path(root) / os.environ.get('OPENPILOT_PREFIX', 'd')
 
 
-def link_on() -> bool:
+def _link() -> int:
+  # the stored JetlinkLink index, 0 when missing or unreadable
   try:
-    return 0 < int((_params_dir() / KEYS.link).read_bytes()) <= WIFI
+    return int((_params_dir() / KEYS.link).read_bytes())
   except (OSError, ValueError):
-    return False
+    return 0
+
+
+def link_on() -> bool:
+  return 0 < _link() <= WIFI
 
 
 def chestnut_cable(connected: bool | None = None) -> bool:
@@ -50,11 +56,7 @@ def chestnut_cable(connected: bool | None = None) -> bool:
   from openpilot.common.hardware.usb import cable_connected, usb_host_connected
   if connected is None:
     connected = cable_connected()
-  try:
-    link = int((_params_dir() / KEYS.link).read_bytes())
-  except (OSError, ValueError):
-    link = 0
-  return connected and link not in (MODES.index('usb'), MODES.index('ios')) and not usb_host_connected()
+  return connected and _link() not in (USB, IOS) and not usb_host_connected()
 
 
 @functools.cache

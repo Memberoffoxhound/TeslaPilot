@@ -3,6 +3,7 @@ from types import SimpleNamespace
 
 import pytest
 
+from openpilot.selfdrive import jetlink_adapter as ja
 from openpilot.selfdrive.ui import accelerator_link as al
 
 
@@ -18,7 +19,7 @@ def ui(monkeypatch):
   return ui
 
 
-@pytest.mark.parametrize('stored,mode', [(0, 'off'), (1, 'usb'), (2, 'ios'), (3, 'wifi'), (7, 'off'), (None, 'off')])
+@pytest.mark.parametrize('stored,mode', [(ja.OFF, 'off'), (ja.USB, 'usb'), (ja.IOS, 'ios'), (ja.WIFI, 'wifi'), (7, 'off'), (None, 'off')])
 def test_link_mode(ui, stored, mode):
   ui.params['JetlinkLink'] = stored
   assert al.link_mode() == mode
@@ -33,7 +34,7 @@ def test_toggle_hidden_beside_a_chestnut(ui):
 
 
 def test_toggle_hidden_for_wifi(ui):
-  ui.params['JetlinkLink'] = 3
+  ui.params['JetlinkLink'] = ja.WIFI
   assert not al.link_toggle_meaningful()
 
 
