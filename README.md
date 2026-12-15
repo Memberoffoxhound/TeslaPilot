@@ -44,6 +44,10 @@ installer.comma.ai/Memberoffoxhound/rebase
 
 This branch follows comma's master and can change often. For the tested build, use `installer.comma.ai/Memberoffoxhound/release`. Branch names are case sensitive. To go back to stock openpilot, enter `openpilot.comma.ai`.
 
+## User data
+
+By default, TeslaPilot uploads driving data to comma's servers, just like stock openpilot, and you can see it in [comma connect](https://connect.comma.ai/). This covers the road cameras, CAN, GPS, IMU and system logs, while the driver camera and microphone are logged only if you turn them on in settings. You can turn data collection off, and by using TeslaPilot you agree to [comma's Privacy Policy](https://comma.ai/privacy).
+
 ## Credits and license
 
 TeslaPilot builds on comma's openpilot and ports work from sunnypilot, zoompilot and the Tesla openpilot community. Each ported feature keeps its source's license, see LICENSE, LICENSE.sunnypilot and LICENSE.zoompilot.
