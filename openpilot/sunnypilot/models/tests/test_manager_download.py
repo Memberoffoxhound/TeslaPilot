@@ -905,6 +905,41 @@ class TestBundledFetch(ManagerDownloadTestBase):
     assert self.model.read_bytes() == self.data
     assert self.manager.selected_bundle is None  # cleared, the picker shows the model label
 
+  def user_pick(self):
+    pick = custom.ModelManagerSP.ModelBundle.new_message()
+    pick.internalName = 'User Pick'
+    pick.init('models', 1)
+    pick.status = custom.ModelManagerSP.DownloadStatus.downloading
+    return pick
+
+  def test_a_user_pick_started_mid_pull_is_left_alone(self):
+    ds = custom.ModelManagerSP.DownloadStatus
+    pick = self.user_pick()
+    real = manager_module._verify_file
+    def verify_then_pick(path, oid):
+      self.manager.selected_bundle = pick  # the user starts a download while the pull verifies
+      return real(path, oid)
+    with mock.patch.object(manager_module, '_verify_file', side_effect=verify_then_pick):
+      self.manager._fetch_bundled_big_model()
+    assert self.model.read_bytes() == self.data
+    assert self.manager.selected_bundle is pick
+    assert pick.status == ds.downloading
+    assert pick.models[0].artifact.downloadProgress.status != ds.cached
+
+  def test_a_user_pick_started_mid_pull_is_left_alone_on_failure(self):
+    ds = custom.ModelManagerSP.DownloadStatus
+    pick = self.user_pick()
+    self.server.corrupt = True
+    real = manager_module._verify_file
+    def verify_then_pick(path, oid):
+      self.manager.selected_bundle = pick
+      return real(path, oid)
+    with mock.patch.object(manager_module, '_verify_file', side_effect=verify_then_pick):
+      self.manager._fetch_bundled_big_model()
+    assert self.model.read_bytes() == self.pointer
+    assert self.manager.selected_bundle is pick
+    assert pick.status == ds.downloading
+
   def test_the_temp_file_is_beside_the_model(self):
     with mock.patch.object(manager_module, '_prepare_target', wraps=manager_module._prepare_target) as prepare:
       self.manager._fetch_bundled_big_model()
