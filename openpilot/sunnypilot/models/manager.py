@@ -261,8 +261,7 @@ class ModelManagerSP:
           self._set_progress(artifact, custom.ModelManagerSP.DownloadStatus.downloading, artifact.downloadProgress.progress)
         for task in tasks:
           task.cancel()  # drops queued pieces; running ones see the event at their next block
-        if not bundled:
-          await asyncio.gather(*tasks, return_exceptions=True)
+        await asyncio.gather(*tasks, return_exceptions=True)
         raise
     finally:
       # a bundled worker stuck in a slow read ends at its next block, not the deadline
