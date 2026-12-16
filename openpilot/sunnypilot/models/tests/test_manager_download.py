@@ -5,6 +5,7 @@ import asyncio
 import concurrent.futures
 import contextlib
 import dataclasses
+import errno
 import hashlib
 import http.server
 import math
@@ -858,6 +859,14 @@ class TestBundledFetch(ManagerDownloadTestBase):
     part = Path(ranged.call_args.args[1])
     assert part.parent == self.model.parent
     assert part.name == '.big_driving_tinygrad.pkl.part'
+
+  def test_a_full_disk_keeps_the_pointer_and_clears_the_temp_file(self):
+    full = OSError(errno.ENOSPC, 'No space left on device')
+    with mock.patch.object(manager_module, '_fetch_piece', side_effect=full):
+      self.manager._fetch_bundled_big_model()
+    assert self.model.read_bytes() == self.pointer
+    assert self.leftovers() == ['big_driving_tinygrad.pkl']
+    assert self.manager._chestnut_alerts["Offroad_ChestnutModelDownloading"] is False
 
   def test_a_slow_server_hits_the_deadline_and_cancels_the_pieces(self):
     self.server.drip = 0.05  # a full piece would take 50 s
