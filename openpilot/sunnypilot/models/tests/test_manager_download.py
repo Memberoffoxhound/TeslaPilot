@@ -777,6 +777,7 @@ class TestBundledFetch(ManagerDownloadTestBase):
     self.model.write_bytes(self.pointer)
     self.enterContext(mock.patch.object(manager_module, 'modeld_pkl_path', return_value=self.model))
     self.enterContext(mock.patch.object(manager_module, 'LFS_BUCKET_URL', self.base_url + '/'))
+    self.manager.params.get.side_effect = lambda key, *a, **k: None  # no download ref, as when the bundled pull runs
     self.manager._chestnut_alerts = dict.fromkeys(manager_module.CHESTNUT_ALERTS)
     self.get = self.enterContext(mock.patch.object(manager_module.requests, 'get', wraps=requests.get))
 
@@ -902,6 +903,7 @@ class TestBundledFetch(ManagerDownloadTestBase):
     downloading = [x for x in seen if x[1] == ds.downloading]
     assert all(x[2] <= 99 for x in downloading)
     assert self.model.read_bytes() == self.data
+    assert self.manager.selected_bundle.status == ds.cached
 
   def test_the_temp_file_is_beside_the_model(self):
     with mock.patch.object(manager_module, '_prepare_target', wraps=manager_module._prepare_target) as prepare:
