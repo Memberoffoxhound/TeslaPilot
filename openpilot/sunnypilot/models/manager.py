@@ -172,6 +172,8 @@ class ModelManagerSP:
     self._chestnut_alerts: dict[str, bool | None] = dict.fromkeys(CHESTNUT_ALERTS)
     for name in CHESTNUT_ALERTS:
       self._set_chestnut_alert(name, False)
+    # a manager killed mid-download can leave a stale part that the pull never reaches
+    _bundled_part(modeld_pkl_path(chestnut=True)).unlink(missing_ok=True)
 
   @property
   def chestnut_owner(self) -> bool:
