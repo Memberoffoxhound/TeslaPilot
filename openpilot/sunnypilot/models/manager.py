@@ -438,10 +438,8 @@ class ModelManagerSP:
     self._set_progress(artifact, status.verifying, 99)
 
   def _publish_bundled(self, bundle, status, progress: float) -> None:
-    # a user pick started meanwhile owns the picker; leave it alone
-    if self.selected_bundle is bundle:
-      bundle.status = status
-      self._set_progress(bundle.models[0].artifact, status, progress)
+    bundle.status = status
+    self._set_progress(bundle.models[0].artifact, status, progress)
 
   def _fetch_bundled_big_model(self) -> None:
     # the pointer's oid is the sha256; pieces land in a fixed temp file beside the model, renamed only when it matches
