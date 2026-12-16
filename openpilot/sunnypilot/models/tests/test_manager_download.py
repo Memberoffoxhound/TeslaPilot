@@ -903,7 +903,7 @@ class TestBundledFetch(ManagerDownloadTestBase):
     downloading = [x for x in seen if x[1] == ds.downloading]
     assert all(x[2] <= 99 for x in downloading)
     assert self.model.read_bytes() == self.data
-    assert self.manager.selected_bundle.status == ds.cached
+    assert self.manager.selected_bundle is None  # cleared, the picker shows the model label
 
   def test_the_temp_file_is_beside_the_model(self):
     with mock.patch.object(manager_module, '_prepare_target', wraps=manager_module._prepare_target) as prepare:

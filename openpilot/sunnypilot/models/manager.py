@@ -427,13 +427,9 @@ class ModelManagerSP:
     self._set_chestnut_alert("Offroad_ChestnutModelDownloading", True)
     threading.Thread(target=self._fetch_bundled_big_model, daemon=True).start()
 
-  async def _download_bundled_big_model(self, url: str, part) -> None:
+  async def _download_bundled_big_model(self, url: str, part, bundle) -> None:
     # shown in the picker like any other download: downloading, verifying, then cached
-    bundle = custom.ModelManagerSP.ModelBundle.new_message()
-    bundle.internalName = f"{bundled_big_model_name()} (default)"
-    bundle.init('models', 1)
     artifact = bundle.models[0].artifact
-    artifact.fileName = part.name
     status = custom.ModelManagerSP.DownloadStatus
     self.selected_bundle = bundle
     try:
@@ -442,31 +438,40 @@ class ModelManagerSP:
       await self._download_file(url, str(part), artifact, time.monotonic() + BUNDLED_PULL_TIMEOUT, bundled=True)
       self._set_progress(artifact, status.verifying, 99)
     except BaseException:
-      bundle.status = status.failed
-      self._set_progress(artifact, status.failed, 0)
+      self._publish_bundled(bundle, status.failed, 0)
       raise
+
+  def _publish_bundled(self, bundle, status, progress: float) -> None:
+    # a user pick started meanwhile owns the picker; leave it alone
+    if self.selected_bundle is bundle:
+      bundle.status = status
+      self._set_progress(bundle.models[0].artifact, status, progress)
 
   def _fetch_bundled_big_model(self) -> None:
     # the pointer's oid is the sha256; pieces land in a fixed temp file beside the model, renamed only when it matches
     path = modeld_pkl_path(chestnut=True)
     part = _bundled_part(path)
+    bundle = custom.ModelManagerSP.ModelBundle.new_message()
+    bundle.internalName = f"{bundled_big_model_name()} (default)"
+    bundle.init('models', 1)
+    bundle.models[0].artifact.fileName = part.name
     try:
       oid = re.search(r"oid sha256:([0-9a-f]{64})", path.read_bytes().decode())[1]
-      asyncio.run(self._download_bundled_big_model(LFS_BUCKET_URL + oid, part))
-      bundle = self.selected_bundle
+      asyncio.run(self._download_bundled_big_model(LFS_BUCKET_URL + oid, part, bundle))
       if not _verify_file(str(part), oid):
         raise ValueError("bundled big model does not match its pointer")
       os.chmod(part, path.stat().st_mode & 0o777)
       os.replace(part, path)
-      bundle.status = custom.ModelManagerSP.DownloadStatus.cached
-      self._set_progress(bundle.models[0].artifact, custom.ModelManagerSP.DownloadStatus.cached, 100)
+      self._publish_bundled(bundle, custom.ModelManagerSP.DownloadStatus.cached, 100)
     except Exception as e:
       cloudlog.exception(f"bundled big model download failed: {e}")
-      if self.selected_bundle is not None and self.selected_bundle.internalName.endswith(" (default)"):
-        self.selected_bundle.status = custom.ModelManagerSP.DownloadStatus.failed
+      self._publish_bundled(bundle, custom.ModelManagerSP.DownloadStatus.failed, 0)
     finally:
       part.unlink(missing_ok=True)
       self._set_chestnut_alert("Offroad_ChestnutModelDownloading", False)
+      if self.selected_bundle is bundle:
+        self.selected_bundle = None  # the picker falls back to the model label, or shows the failure no longer
+        self._report_status()
 
   def _update_missing_alert(self) -> None:
     # nothing the chestnut can run: offline, or a download that failed until the next drive
