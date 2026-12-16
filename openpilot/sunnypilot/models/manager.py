@@ -8,6 +8,7 @@ import time
 from concurrent.futures import ThreadPoolExecutor
 
 import requests
+from openpilot.common.lfs_pointer import is_lfs_pointer
 from openpilot.common.params import Params
 from openpilot.common.realtime import Ratekeeper
 from openpilot.common.swaglog import cloudlog
@@ -17,10 +18,11 @@ from openpilot.cereal import messaging, custom, log
 from openpilot.selfdrive.selfdrived.alertmanager import set_offroad_alert
 from openpilot.sunnypilot.models.default_bootstrap import carry_over_picks
 from openpilot.sunnypilot.models.fetcher import ModelFetcher
+from openpilot.sunnypilot.models.model_name import bundled_big_model_name
 from openpilot.sunnypilot.models.fetcher_zp import ModelFetcherZP
-from openpilot.sunnypilot.models.helpers import (ACTIVE_BUNDLE_KEYS, _bundle_is_valid_locally, get_active_bundle, get_selected_bundle,
+from openpilot.sunnypilot.models.helpers import (ACTIVE_BUNDLE_KEYS, _bundle_is_valid_locally, _verify_file, get_active_bundle, get_selected_bundle,
                                                   resolve_bundle_by_ref, validate_active_bundles, verify_file)
-from openpilot.sunnypilot.models.model_name import DEFAULT_BIG_MODEL_REF
+from openpilot.selfdrive.modeld.helpers import chestnut_compiled, modeld_pkl_path
 
 # (connect, read) seconds. read is per-request inactivity, not a total cap
 DOWNLOAD_TIMEOUT = (30, 30)
@@ -37,6 +39,12 @@ SPEED_SMOOTHING = 0.7  # weight of the previous speed sample in the published sp
 SPEED_FLOOR = 0.05 * 1024 ** 2  # bytes/s; anything slower would only display as 0.0 MB/s, so it reads as no rate
 # what the comma says about the chestnut's model offroad; the downloading one pulses the chestnut icon
 CHESTNUT_ALERTS = ("Offroad_ChestnutModelDownloading", "Offroad_ChestnutModelMissing")
+BUNDLED_PULL_TIMEOUT = 1800  # seconds for the whole bundled big model download
+LFS_BUCKET_URL = "https://huggingface.co/buckets/commaai/openpilot-lfs/resolve/sha256/"
+
+
+def _bundled_part(path):
+  return path.with_name(f".{path.name}.part")
 
 
 class DownloadCancelled(Exception):
@@ -139,10 +147,13 @@ class ModelManagerSP:
     self._download_start_times: dict[str, float] = {}  # Track start time per model
     self._download_ref: bytes | str | None = None
     self._big_files_checked: set[str] = set()  # refs whose files were looked for with a chestnut fitted
+    self._bundled_pull_started = False
     # the manager stops mid-download when the comma goes onroad, so start with both alerts down
     self._chestnut_alerts: dict[str, bool | None] = dict.fromkeys(CHESTNUT_ALERTS)
     for name in CHESTNUT_ALERTS:
       self._set_chestnut_alert(name, False)
+    # a manager killed mid-download can leave a stale part that the pull never reaches
+    _bundled_part(modeld_pkl_path(chestnut=True)).unlink(missing_ok=True)
 
   @property
   def chestnut_owner(self) -> bool:
@@ -204,7 +215,7 @@ class ModelManagerSP:
     self._set_progress(artifact, custom.ModelManagerSP.DownloadStatus.downloading, progress, eta, speed)
 
   async def _report_until_done(self, tasks: list[asyncio.Future], artifact, progress: _Progress, total: int,
-                               started: tuple[int, float]) -> None:
+                               started: tuple[int, float], deadline: float | None = None) -> None:
     pending = set(tasks)
     last_bytes, last_time = started
     speed = 0.0
@@ -212,8 +223,10 @@ class ModelManagerSP:
       done, pending = await asyncio.wait(pending, timeout=REPORT_INTERVAL)
       for task in done:
         task.result()  # re-raises a worker failure
-      if self._download_interrupted():
+      if deadline is None and self._download_interrupted():
         raise DownloadCancelled("Download cancelled")
+      if deadline is not None and time.monotonic() > deadline:
+        raise TimeoutError("download timed out")
       now = time.monotonic()
       done_bytes = progress.snapshot()
       if (dt := now - last_time) > 0:
@@ -224,7 +237,8 @@ class ModelManagerSP:
       last_time, last_bytes = now, done_bytes
       self._publish_progress(artifact, done_bytes, total, speed)
 
-  async def _download_file(self, url: str, path: str, artifact) -> None:
+  async def _download_file(self, url: str, path: str, artifact, deadline: float | None = None) -> None:
+    # a deadline marks the bundled pull: it skips the ref cancel and does not wait for stuck workers
     self._download_start_times[artifact.fileName] = time.monotonic()
     loop = asyncio.get_running_loop()
 
@@ -235,11 +249,12 @@ class ModelManagerSP:
     cancel = threading.Event()
     started = progress.snapshot(), time.monotonic()  # before any worker can land bytes
 
-    with ThreadPoolExecutor(max_workers=MAX_CONCURRENT_PIECES) as pool:
+    pool = ThreadPoolExecutor(max_workers=MAX_CONCURRENT_PIECES)
+    try:
       tasks = [loop.run_in_executor(pool, _fetch_piece, url, path, i, start, end, progress, cancel, self._block_size)
                for i, (start, end) in enumerate(pieces)]
       try:
-        await self._report_until_done(tasks, artifact, progress, total, started)
+        await self._report_until_done(tasks, artifact, progress, total, started, deadline)
       except BaseException as e:
         cancel.set()
         if isinstance(e, DownloadCancelled):
@@ -249,6 +264,9 @@ class ModelManagerSP:
           task.cancel()  # drops queued pieces; running ones see the event at their next block
         await asyncio.gather(*tasks, return_exceptions=True)
         raise
+    finally:
+      # a bundled worker stuck in a slow read ends at its next block, not the deadline
+      pool.shutdown(wait=deadline is None, cancel_futures=True)
     del self._download_start_times[artifact.fileName]
 
   async def _process_artifact(self, artifact, destination_path: str) -> None:
@@ -376,30 +394,86 @@ class ModelManagerSP:
   def _fetch_big_model_files(self) -> None:
     # the pick is stored without files where no chestnut can run it (an accelerator fetches its own
     # form by ref); here they are fetched once a chestnut is fitted now or was (ChestnutSeen), or
-    # again if missing. An empty slot fetches the Default bundle, since the bundled big model is
-    # left out. Once per ref per process, online only, so a failing download does not spin
+    # again if missing. An empty slot runs comma's bundled big model, pulled if it is a pointer.
+    # Once per ref per process, online only, so a failing download does not spin
     if not self.chestnut_owner or not self.online:
       return
     if self.params.get("ModelManager_DownloadRef") is not None:
       return
     raw = self.params.get(ACTIVE_BUNDLE_KEYS["chestnut"])
-    ref = raw.get("ref") if isinstance(raw, dict) else DEFAULT_BIG_MODEL_REF
+    if not isinstance(raw, dict):
+      self._pull_bundled_big_model()
+      return
+    ref = raw.get("ref")
     if ref in self._big_files_checked:
       return   # the raw ref first: parsing the slot every tick is not worth a set lookup
-    if ref == DEFAULT_BIG_MODEL_REF and not isinstance(raw, dict):
-      if not any(bundle.ref == ref for bundle in self.source_models.get("chestnut", [])):
-        return  # the catalog has not loaded yet
-      bundle = None
-    elif (bundle := get_selected_bundle(self.params, "chestnut")) is None:
+    if (bundle := get_selected_bundle(self.params, "chestnut")) is None:
       return
     self._big_files_checked.add(ref)
-    if bundle is None or not _bundle_is_valid_locally(bundle):
-      cloudlog.warning(f"Fetching the files of the big model {bundle.displayName if bundle else 'Default'} for the chestnut")
+    if not _bundle_is_valid_locally(bundle):
+      cloudlog.warning(f"Fetching the files of the big model {bundle.displayName} for the chestnut")
       self.params.put("ModelManager_DownloadRef", ref)
+
+  def _pull_bundled_big_model(self) -> None:
+    # fetched straight from the LFS bucket: never writes .git or the updater, so a staged update still installs.
+    # The renamed file reads as modified to git, so is_dirty says dirty on a checkout that is not prebuilt
+    if self._bundled_pull_started:
+      return
+    self._bundled_pull_started = True
+    path = modeld_pkl_path(chestnut=True)
+    if not is_lfs_pointer(path):
+      return
+    self._set_chestnut_alert("Offroad_ChestnutModelDownloading", True)
+    threading.Thread(target=self._fetch_bundled_big_model, daemon=True).start()
+
+  async def _download_bundled_big_model(self, url: str, part, bundle) -> None:
+    # shown in the picker like any other download: downloading, verifying, then cached
+    artifact = bundle.models[0].artifact
+    status = custom.ModelManagerSP.DownloadStatus
+    self.selected_bundle = bundle
+    bundle.status = status.downloading
+    self._set_progress(artifact, status.downloading, 0)
+    await self._download_file(url, str(part), artifact, time.monotonic() + BUNDLED_PULL_TIMEOUT)
+    self._set_progress(artifact, status.verifying, 99)
+
+  def _publish_bundled(self, bundle, status, progress: float) -> None:
+    bundle.status = status
+    self._set_progress(bundle.models[0].artifact, status, progress)
+
+  def _fetch_bundled_big_model(self) -> None:
+    # the pointer's oid is the sha256; pieces land in a fixed temp file beside the model, renamed only when it matches
+    path = modeld_pkl_path(chestnut=True)
+    part = _bundled_part(path)
+    bundle = custom.ModelManagerSP.ModelBundle.new_message()
+    bundle.internalName = f"{bundled_big_model_name()} (default)"
+    bundle.init('models', 1)
+    bundle.models[0].artifact.fileName = part.name
+    try:
+      oid = re.search(r"oid sha256:([0-9a-f]{64})", path.read_bytes().decode())[1]
+      asyncio.run(self._download_bundled_big_model(LFS_BUCKET_URL + oid, part, bundle))
+      if not _verify_file(str(part), oid):
+        raise ValueError("bundled big model does not match its pointer")
+      os.chmod(part, path.stat().st_mode & 0o777)
+      os.replace(part, path)
+      self._publish_bundled(bundle, custom.ModelManagerSP.DownloadStatus.cached, 100)
+    except Exception as e:
+      cloudlog.exception(f"bundled big model download failed: {e}")
+      self._publish_bundled(bundle, custom.ModelManagerSP.DownloadStatus.failed, 0)
+    finally:
+      part.unlink(missing_ok=True)
+      self._set_chestnut_alert("Offroad_ChestnutModelDownloading", False)
+      if self.selected_bundle is bundle:
+        self.selected_bundle = None  # the picker falls back to the model label, or shows the failure no longer
+        self._report_status()
 
   def _update_missing_alert(self) -> None:
     # nothing the chestnut can run: offline, or a download that failed until the next drive
-    missing = self.chestnut_owner and get_active_bundle(self.params, chestnut=True) is None
+    raw = self.params.get(ACTIVE_BUNDLE_KEYS["chestnut"])
+    if not isinstance(raw, dict):
+      ready = chestnut_compiled()
+    else:
+      ready = get_active_bundle(self.params, chestnut=True) is not None or chestnut_compiled()
+    missing = self.chestnut_owner and not ready
     self._set_chestnut_alert("Offroad_ChestnutModelMissing", missing)
 
   def _process_download_requests(self) -> None:

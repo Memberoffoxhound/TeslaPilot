@@ -122,7 +122,7 @@ def test_models_panel(tmp_path):
   assert out["downloading"][3] == "42.50%  |  3.0 MB/s"
   assert out["cancel_visible"] is True and 5 in out["timeouts"]
   assert out["cancelled"]
-  assert out["folders"] == ["light speed 2 (default)", "2026 deep rl models", "2025"]
+  assert out["folders"] == ["springbock (default)", "2026 deep rl models", "2025"]
   assert out["models"] == ["light speed 2"]
   assert out["queued"] == "aaa"
   assert out["slot_reset"] and out["sync_zeroed"]
