@@ -881,10 +881,32 @@ class TestBundledFetch(ManagerDownloadTestBase):
     assert self.leftovers() == ['big_driving_tinygrad.pkl']
     assert self.model.read_bytes() == self.pointer
 
+  def test_progress_moves_from_downloading_through_verifying_to_cached(self):
+    ds = custom.ModelManagerSP.DownloadStatus
+    seen = []
+    def record(*args):
+      bundle = self.manager.selected_bundle
+      if bundle is not None:
+        p = bundle.models[0].artifact.downloadProgress
+        seen.append((bundle.internalName, p.status, p.progress, p.eta, p.speed))
+    self.pm.send.side_effect = record
+    self.manager._fetch_bundled_big_model()
+    statuses = [x[1] for x in seen]
+    assert statuses[0] == ds.downloading
+    assert ds.verifying in statuses
+    assert statuses[-1] == ds.cached
+    assert statuses.index(ds.verifying) > 0
+    assert all(s in (ds.downloading, ds.verifying, ds.cached) for s in statuses)
+    assert seen[-1][2] == 100
+    assert {x[0] for x in seen} == {'Springbock (default)'}
+    downloading = [x for x in seen if x[1] == ds.downloading]
+    assert all(x[2] <= 99 for x in downloading)
+    assert self.model.read_bytes() == self.data
+
   def test_the_temp_file_is_beside_the_model(self):
-    with mock.patch.object(manager_module, '_download_ranged', wraps=manager_module._download_ranged) as ranged:
+    with mock.patch.object(manager_module, '_prepare_target', wraps=manager_module._prepare_target) as prepare:
       self.manager._fetch_bundled_big_model()
-    part = Path(ranged.call_args.args[1])
+    part = Path(prepare.call_args.args[0])
     assert part.parent == self.model.parent
     assert part.name == '.big_driving_tinygrad.pkl.part'
 

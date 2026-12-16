@@ -5,7 +5,7 @@ import os
 import re
 import threading
 import time
-from concurrent.futures import FIRST_EXCEPTION, ThreadPoolExecutor, wait
+from concurrent.futures import ThreadPoolExecutor
 
 import requests
 from openpilot.common.lfs_pointer import is_lfs_pointer
@@ -18,6 +18,7 @@ from openpilot.cereal import messaging, custom, log
 from openpilot.selfdrive.selfdrived.alertmanager import set_offroad_alert
 from openpilot.sunnypilot.models.default_bootstrap import carry_over_picks
 from openpilot.sunnypilot.models.fetcher import ModelFetcher
+from openpilot.sunnypilot.models.model_name import bundled_big_model_name
 from openpilot.sunnypilot.models.fetcher_zp import ModelFetcherZP
 from openpilot.sunnypilot.models.helpers import (ACTIVE_BUNDLE_KEYS, _bundle_is_valid_locally, _verify_file, get_active_bundle, get_selected_bundle,
                                                   resolve_bundle_by_ref, validate_active_bundles, verify_file)
@@ -128,27 +129,6 @@ def _fetch_piece(url: str, path: str, index: int, start: int, end: int | None, p
         raise DownloadCancelled("Download cancelled") from None
 
 
-def _download_ranged(url: str, path: str, cancel: threading.Event, timeout: float, block_size: int) -> None:
-  # the pieces downloader without the progress reporting; a slow server hits the deadline, not just a silent one
-  total, ranged = _probe_size(url)
-  pieces: list[tuple[int, int | None]] = list(_piece_ranges(total, PIECE_SIZE)) if ranged else [(0, None)]
-  _prepare_target(path, total)
-  progress = _Progress()
-  pool = ThreadPoolExecutor(max_workers=MAX_CONCURRENT_PIECES)
-  try:
-    futures = [pool.submit(_fetch_piece, url, path, i, start, end, progress, cancel, block_size) for i, (start, end) in enumerate(pieces)]
-    done, pending = wait(futures, timeout=timeout, return_when=FIRST_EXCEPTION)
-    for future in done:
-      future.result()
-    if pending:
-      raise TimeoutError("download timed out")
-  except BaseException:
-    cancel.set()
-    raise
-  finally:
-    pool.shutdown(wait=False, cancel_futures=True)  # a worker stuck in a read ends at its next block, not the deadline
-
-
 class ModelManagerSP:
 
   def __init__(self):
@@ -235,7 +215,7 @@ class ModelManagerSP:
     self._set_progress(artifact, custom.ModelManagerSP.DownloadStatus.downloading, progress, eta, speed)
 
   async def _report_until_done(self, tasks: list[asyncio.Future], artifact, progress: _Progress, total: int,
-                               started: tuple[int, float]) -> None:
+                               started: tuple[int, float], deadline: float | None = None, bundled: bool = False) -> None:
     pending = set(tasks)
     last_bytes, last_time = started
     speed = 0.0
@@ -243,8 +223,10 @@ class ModelManagerSP:
       done, pending = await asyncio.wait(pending, timeout=REPORT_INTERVAL)
       for task in done:
         task.result()  # re-raises a worker failure
-      if self._download_interrupted():
+      if not bundled and self._download_interrupted():
         raise DownloadCancelled("Download cancelled")
+      if deadline is not None and time.monotonic() > deadline:
+        raise TimeoutError("download timed out")
       now = time.monotonic()
       done_bytes = progress.snapshot()
       if (dt := now - last_time) > 0:
@@ -255,7 +237,7 @@ class ModelManagerSP:
       last_time, last_bytes = now, done_bytes
       self._publish_progress(artifact, done_bytes, total, speed)
 
-  async def _download_file(self, url: str, path: str, artifact) -> None:
+  async def _download_file(self, url: str, path: str, artifact, deadline: float | None = None, bundled: bool = False) -> None:
     self._download_start_times[artifact.fileName] = time.monotonic()
     loop = asyncio.get_running_loop()
 
@@ -266,11 +248,12 @@ class ModelManagerSP:
     cancel = threading.Event()
     started = progress.snapshot(), time.monotonic()  # before any worker can land bytes
 
-    with ThreadPoolExecutor(max_workers=MAX_CONCURRENT_PIECES) as pool:
+    pool = ThreadPoolExecutor(max_workers=MAX_CONCURRENT_PIECES)
+    try:
       tasks = [loop.run_in_executor(pool, _fetch_piece, url, path, i, start, end, progress, cancel, self._block_size)
                for i, (start, end) in enumerate(pieces)]
       try:
-        await self._report_until_done(tasks, artifact, progress, total, started)
+        await self._report_until_done(tasks, artifact, progress, total, started, deadline, bundled)
       except BaseException as e:
         cancel.set()
         if isinstance(e, DownloadCancelled):
@@ -278,8 +261,12 @@ class ModelManagerSP:
           self._set_progress(artifact, custom.ModelManagerSP.DownloadStatus.downloading, artifact.downloadProgress.progress)
         for task in tasks:
           task.cancel()  # drops queued pieces; running ones see the event at their next block
-        await asyncio.gather(*tasks, return_exceptions=True)
+        if not bundled:
+          await asyncio.gather(*tasks, return_exceptions=True)
         raise
+    finally:
+      # a bundled worker stuck in a slow read ends at its next block, not the deadline
+      pool.shutdown(wait=not bundled, cancel_futures=True)
     del self._download_start_times[artifact.fileName]
 
   async def _process_artifact(self, artifact, destination_path: str) -> None:
@@ -440,19 +427,43 @@ class ModelManagerSP:
     self._set_chestnut_alert("Offroad_ChestnutModelDownloading", True)
     threading.Thread(target=self._fetch_bundled_big_model, daemon=True).start()
 
+  async def _download_bundled_big_model(self, url: str, part) -> None:
+    # shown in the picker like any other download: downloading, verifying, then cached
+    bundle = custom.ModelManagerSP.ModelBundle.new_message()
+    bundle.internalName = f"{bundled_big_model_name()} (default)"
+    bundle.init('models', 1)
+    artifact = bundle.models[0].artifact
+    artifact.fileName = part.name
+    status = custom.ModelManagerSP.DownloadStatus
+    self.selected_bundle = bundle
+    try:
+      bundle.status = status.downloading
+      self._set_progress(artifact, status.downloading, 0)
+      await self._download_file(url, str(part), artifact, time.monotonic() + BUNDLED_PULL_TIMEOUT, bundled=True)
+      self._set_progress(artifact, status.verifying, 99)
+    except BaseException:
+      bundle.status = status.failed
+      self._set_progress(artifact, status.failed, 0)
+      raise
+
   def _fetch_bundled_big_model(self) -> None:
     # the pointer's oid is the sha256; pieces land in a fixed temp file beside the model, renamed only when it matches
     path = modeld_pkl_path(chestnut=True)
     part = _bundled_part(path)
     try:
       oid = re.search(r"oid sha256:([0-9a-f]{64})", path.read_bytes().decode())[1]
-      _download_ranged(LFS_BUCKET_URL + oid, str(part), threading.Event(), BUNDLED_PULL_TIMEOUT, self._block_size)
+      asyncio.run(self._download_bundled_big_model(LFS_BUCKET_URL + oid, part))
+      bundle = self.selected_bundle
       if not _verify_file(str(part), oid):
         raise ValueError("bundled big model does not match its pointer")
       os.chmod(part, path.stat().st_mode & 0o777)
       os.replace(part, path)
+      bundle.status = custom.ModelManagerSP.DownloadStatus.cached
+      self._set_progress(bundle.models[0].artifact, custom.ModelManagerSP.DownloadStatus.cached, 100)
     except Exception as e:
       cloudlog.exception(f"bundled big model download failed: {e}")
+      if self.selected_bundle is not None and self.selected_bundle.internalName.endswith(" (default)"):
+        self.selected_bundle.status = custom.ModelManagerSP.DownloadStatus.failed
     finally:
       part.unlink(missing_ok=True)
       self._set_chestnut_alert("Offroad_ChestnutModelDownloading", False)
