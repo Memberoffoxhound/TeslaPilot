@@ -432,14 +432,10 @@ class ModelManagerSP:
     artifact = bundle.models[0].artifact
     status = custom.ModelManagerSP.DownloadStatus
     self.selected_bundle = bundle
-    try:
-      bundle.status = status.downloading
-      self._set_progress(artifact, status.downloading, 0)
-      await self._download_file(url, str(part), artifact, time.monotonic() + BUNDLED_PULL_TIMEOUT, bundled=True)
-      self._set_progress(artifact, status.verifying, 99)
-    except BaseException:
-      self._publish_bundled(bundle, status.failed, 0)
-      raise
+    bundle.status = status.downloading
+    self._set_progress(artifact, status.downloading, 0)
+    await self._download_file(url, str(part), artifact, time.monotonic() + BUNDLED_PULL_TIMEOUT, bundled=True)
+    self._set_progress(artifact, status.verifying, 99)
 
   def _publish_bundled(self, bundle, status, progress: float) -> None:
     # a user pick started meanwhile owns the picker; leave it alone
