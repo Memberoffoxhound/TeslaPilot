@@ -860,6 +860,14 @@ class TestBundledFetch(ManagerDownloadTestBase):
     assert part.parent == self.model.parent
     assert part.name == '.big_driving_tinygrad.pkl.part'
 
+  def test_a_pointer_with_a_bad_oid_is_not_fetched(self):
+    for oid in ('../../etc/passwd', 'A' * 64, 'a' * 63):
+      bad = self.make_pointer(oid)
+      self.model.write_bytes(bad)
+      self.manager._fetch_bundled_big_model()
+      assert self.model.read_bytes() == bad
+    assert self.get.call_count == 0
+
   def test_a_full_disk_keeps_the_pointer_and_clears_the_temp_file(self):
     full = OSError(errno.ENOSPC, 'No space left on device')
     with mock.patch.object(manager_module, '_fetch_piece', side_effect=full):
