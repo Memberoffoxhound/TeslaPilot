@@ -967,6 +967,19 @@ class TestBundledFetch(ManagerDownloadTestBase):
     assert self.manager.selected_bundle is None
     assert self.model.read_bytes() == self.pointer
 
+  def test_a_bad_download_is_never_published_as_cached(self):
+    ds = custom.ModelManagerSP.DownloadStatus
+    published = []
+    def record(*args):
+      b = self.manager.selected_bundle
+      if b is not None:
+        published.append(b.models[0].artifact.downloadProgress.status)
+    self.pm.send.side_effect = record
+    self.server.corrupt = True
+    self.manager._fetch_bundled_big_model()
+    assert ds.failed in published
+    assert ds.cached not in published
+
   def test_the_temp_file_is_beside_the_model(self):
     with mock.patch.object(manager_module, '_prepare_target', wraps=manager_module._prepare_target) as prepare:
       self.manager._fetch_bundled_big_model()
