@@ -348,6 +348,26 @@ class TestManagerDownload(ManagerDownloadTestBase):
     end = piece_range(3)[1] + 1
     assert self.read_path()[end - 100:end] == bytes(100), "the cancelled piece must stop before its last bytes land"
 
+  def test_cancel_returns_only_after_a_blocked_worker_ends(self):
+    self.stall(3)  # the piece stops mid-transfer until the server's 5 s stall timeout
+    refs = iter([b"ref"])
+    self.params.get.side_effect = lambda key: next(refs, None)  # removed after the first poll
+    self.manager._download_ref = b"ref"
+    ended = []
+    real = manager_module._fetch_piece
+    def piece(*args):
+      try:
+        real(*args)
+      finally:
+        ended.append(time.monotonic())
+    self.enterContext(mock.patch.object(manager_module, '_fetch_piece', side_effect=piece))
+    with self.assertRaises(DownloadCancelled):
+      self.download_file()
+    returned = time.monotonic()
+    assert len(ended) == NUM_PIECES
+    assert max(ended) <= returned
+    assert self.server.stall_released_by_event is False, "the stalled piece must have ended on its own, after the cancel"
+
   def test_replaced_download_ref_queues_instead_of_canceling(self):
     self.params.get.return_value = b"other-ref"
     self.manager._download_ref = b"ref"
