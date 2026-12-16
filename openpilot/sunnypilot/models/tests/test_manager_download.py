@@ -870,6 +870,17 @@ class TestBundledFetch(ManagerDownloadTestBase):
     assert thread.call_args.kwargs == {'target': self.manager._fetch_bundled_big_model, 'daemon': True}
     thread.return_value.start.assert_called_once()
 
+  def test_a_stale_part_file_is_removed_at_manager_start(self):
+    part = self.dir / '.big_driving_tinygrad.pkl.part'
+    part.write_bytes(b'x' * 50_000)
+    mocks = [mock.patch.object(manager_module, n) for n in ('Params', 'ModelFetcherZP', 'get_active_bundle', 'set_offroad_alert')]
+    mocks += [mock.patch.object(manager_module.messaging, n) for n in ('PubMaster', 'SubMaster')]
+    for m in mocks:
+      self.enterContext(m)
+    ModelManagerSP()
+    assert self.leftovers() == ['big_driving_tinygrad.pkl']
+    assert self.model.read_bytes() == self.pointer
+
   def test_the_temp_file_is_beside_the_model(self):
     with mock.patch.object(manager_module, '_download_ranged', wraps=manager_module._download_ranged) as ranged:
       self.manager._fetch_bundled_big_model()
