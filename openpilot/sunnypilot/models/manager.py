@@ -238,6 +238,7 @@ class ModelManagerSP:
       self._publish_progress(artifact, done_bytes, total, speed)
 
   async def _download_file(self, url: str, path: str, artifact, deadline: float | None = None) -> None:
+    # a deadline marks the bundled pull: it skips the ref cancel and does not wait for stuck workers
     self._download_start_times[artifact.fileName] = time.monotonic()
     loop = asyncio.get_running_loop()
 
