@@ -824,6 +824,34 @@ class TestBundledFetch(ManagerDownloadTestBase):
     assert self.manager._chestnut_alerts["Offroad_ChestnutModelDownloading"] is False
     assert self.manager._chestnut_alerts["Offroad_ChestnutModelMissing"] is True
 
+  def pull(self):
+    self.manager._bundled_pull_started = False
+    inline = mock.Mock(wraps=threading, Thread=lambda target, daemon: mock.Mock(start=target))  # the thread runs inline
+    with mock.patch.object(manager_module, 'threading', inline):
+      self.manager._pull_bundled_big_model()
+
+  def test_a_stale_part_file_is_removed_before_a_pull(self):
+    part = self.dir / '.big_driving_tinygrad.pkl.part'
+    part.write_bytes(b'x' * 50_000)  # left by a manager killed mid-download
+    with mock.patch.object(manager_module.ModelManagerSP, '_fetch_bundled_big_model'):
+      self.pull()
+    assert self.leftovers() == ['big_driving_tinygrad.pkl']
+    assert self.model.read_bytes() == self.pointer
+
+  def test_a_stale_part_file_is_removed_when_the_model_is_real(self):
+    self.model.write_bytes(self.data)
+    (self.dir / '.big_driving_tinygrad.pkl.part').write_bytes(b'x' * 50)
+    self.pull()
+    assert self.leftovers() == ['big_driving_tinygrad.pkl']
+    assert self.model.read_bytes() == self.data
+    assert self.get.call_count == 0
+
+  def test_a_stale_part_file_does_not_leak_into_the_download(self):
+    (self.dir / '.big_driving_tinygrad.pkl.part').write_bytes(b'x' * 50_000)
+    self.pull()
+    assert self.model.read_bytes() == self.data
+    assert self.leftovers() == ['big_driving_tinygrad.pkl']
+
   def test_a_slow_server_hits_the_deadline_and_cancels_the_pieces(self):
     self.server.drip = 0.05  # a full piece would take 50 s
     self.addCleanup(self.server.stop.set)
