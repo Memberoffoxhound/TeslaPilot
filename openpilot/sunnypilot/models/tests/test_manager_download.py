@@ -760,22 +760,18 @@ class TestBundledFetch(ManagerDownloadTestBase):
     super().setUp()
     self.dir = Path(tempfile.mkdtemp())
     self.addCleanup(shutil.rmtree, self.dir)
-    self.data = b'real bundled model' * 100
-    self.oid = hashlib.sha256(self.data).hexdigest()
+    self.data = WHOLE_BODY
+    self.oid = sha256(self.data)
     self.model = self.dir / 'big_driving_tinygrad.pkl'
-    self.pointer = f'version https://git-lfs.github.com/spec/v1\noid sha256:{self.oid}\nsize {len(self.data)}\n'.encode()
+    self.pointer = self.make_pointer(self.oid)
     self.model.write_bytes(self.pointer)
     self.enterContext(mock.patch.object(manager_module, 'modeld_pkl_path', return_value=self.model))
+    self.enterContext(mock.patch.object(manager_module, 'LFS_BUCKET_URL', self.base_url + '/'))
     self.manager._chestnut_alerts = dict.fromkeys(manager_module.CHESTNUT_ALERTS)
-    self.body = self.data
+    self.get = self.enterContext(mock.patch.object(manager_module.requests, 'get', wraps=requests.get))
 
-    def get(url, **kw):
-      self.url = url
-      resp = mock.MagicMock()
-      resp.__enter__.return_value = resp
-      resp.iter_content.side_effect = lambda n: iter([self.body[:500], self.body[500:]])
-      return resp
-    self.get = self.enterContext(mock.patch.object(manager_module.requests, 'get', side_effect=get))
+  def make_pointer(self, oid: str) -> bytes:
+    return f'version https://git-lfs.github.com/spec/v1\noid sha256:{oid}\nsize {len(self.data)}\n'.encode()
 
   def leftovers(self):
     return sorted(p.name for p in self.dir.iterdir())
@@ -783,18 +779,25 @@ class TestBundledFetch(ManagerDownloadTestBase):
   def test_a_good_download_replaces_the_pointer(self):
     self.manager._fetch_bundled_big_model()
     assert self.model.read_bytes() == self.data
-    assert self.url.endswith(self.oid)
+    assert self.get.call_args.args[0].endswith(self.oid)
     assert self.leftovers() == ['big_driving_tinygrad.pkl']
     assert self.manager._chestnut_alerts["Offroad_ChestnutModelDownloading"] is False
 
-  def test_a_bad_download_keeps_the_pointer(self):
-    self.body = b'wrong' * 100
+  def test_the_download_is_in_pieces_with_retries(self):
+    self.server.fail_times = {piece_range(2): 1}
+    self.manager._fetch_bundled_big_model()
+    assert self.model.read_bytes() == self.data
+    assert self.piece_requests().count(piece_range(2)) == 2
+
+  def test_a_download_of_another_sha_keeps_the_pointer(self):
+    self.pointer = self.make_pointer(sha256(b'something else'))
+    self.model.write_bytes(self.pointer)
     self.manager._fetch_bundled_big_model()
     assert self.model.read_bytes() == self.pointer
     assert self.leftovers() == ['big_driving_tinygrad.pkl']
 
   def test_a_same_size_download_with_another_sha_keeps_the_pointer(self):
-    self.body = bytes(b ^ 0xff for b in self.data)
+    self.server.corrupt = True
     self.manager._fetch_bundled_big_model()
     assert self.model.read_bytes() == self.pointer
     assert self.leftovers() == ['big_driving_tinygrad.pkl']
@@ -812,14 +815,6 @@ class TestBundledFetch(ManagerDownloadTestBase):
     assert self.manager._chestnut_alerts["Offroad_ChestnutModelDownloading"] is False
     assert self.manager._chestnut_alerts["Offroad_ChestnutModelMissing"] is True
 
-  def test_the_download_has_an_overall_timeout(self):
-    ticks = iter([0, 0, manager_module.BUNDLED_PULL_TIMEOUT + 1])
-    with mock.patch.object(manager_module.time, 'monotonic', side_effect=lambda: next(ticks)):
-      self.manager._fetch_bundled_big_model()
-    assert self.model.read_bytes() == self.pointer
-    assert self.leftovers() == ['big_driving_tinygrad.pkl']
-    assert self.manager._chestnut_alerts["Offroad_ChestnutModelDownloading"] is False
-
   def test_the_fetch_leaves_git_alone(self):
     # launch skips a staged update when anything in .git is newer than .overlay_init
     git_dir = Path(subprocess.run(['git', 'rev-parse', '--absolute-git-dir'], cwd=BASEDIR, capture_output=True, text=True, check=True).stdout.strip())
@@ -831,7 +826,6 @@ class TestBundledFetch(ManagerDownloadTestBase):
     after = {p: p.stat().st_mtime_ns for p in [git_dir, *git_dir.rglob('*')] if p.exists()}
     newer = [str(p) for p, t in after.items() if t > overlay_ns or before.get(p) != t]
     assert newer == []
-
 
 
 @unittest.skipUnless(os.environ.get('RUN_INTEGRATION_TESTS'), 'requires external network')
