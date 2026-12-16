@@ -421,7 +421,6 @@ class ModelManagerSP:
       return
     self._bundled_pull_started = True
     path = modeld_pkl_path(chestnut=True)
-    _bundled_part(path).unlink(missing_ok=True)  # a manager killed mid-download leaves up to 765 MB
     if not is_lfs_pointer(path):
       return
     self._set_chestnut_alert("Offroad_ChestnutModelDownloading", True)
