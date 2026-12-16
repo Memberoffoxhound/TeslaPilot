@@ -73,6 +73,8 @@ class ServerState:
   stall_released_by_event: bool | None = None
   support_ranges: bool = True
   corrupt: bool = False
+  drip: float = 0.0  # seconds between single bytes
+  stop: threading.Event = dataclasses.field(default_factory=threading.Event)
 
 
 class DownloadHandler(http.server.BaseHTTPRequestHandler):
@@ -126,6 +128,13 @@ class DownloadHandler(http.server.BaseHTTPRequestHandler):
       if state.stall_event is not None:
         state.stall_released_by_event = state.stall_event.wait(timeout=5)
       self.wfile.write(payload[100:])
+    elif state.drip:
+      with contextlib.suppress(OSError):
+        for i in range(len(payload)):
+          if state.stop.wait(state.drip):
+            break
+          self.wfile.write(payload[i:i + 1])
+          self.wfile.flush()
     else:
       self.wfile.write(payload)
 
@@ -814,6 +823,22 @@ class TestBundledFetch(ManagerDownloadTestBase):
     assert self.model.read_bytes() == self.pointer
     assert self.manager._chestnut_alerts["Offroad_ChestnutModelDownloading"] is False
     assert self.manager._chestnut_alerts["Offroad_ChestnutModelMissing"] is True
+
+  def test_a_slow_server_hits_the_deadline_and_cancels_the_pieces(self):
+    self.server.drip = 0.05  # a full piece would take 50 s
+    self.addCleanup(self.server.stop.set)
+    cancels = []
+    real = manager_module._fetch_piece
+    self.enterContext(mock.patch.object(manager_module, '_fetch_piece', side_effect=lambda *a: (cancels.append(a[6]), real(*a))[1]))
+    self.enterContext(mock.patch.object(manager_module, 'BUNDLED_PULL_TIMEOUT', 0.5))
+    start = time.monotonic()
+    self.manager._fetch_bundled_big_model()
+    assert time.monotonic() - start < 5
+    assert cancels
+    assert all(c.is_set() for c in cancels)
+    assert self.model.read_bytes() == self.pointer
+    assert self.leftovers() == ['big_driving_tinygrad.pkl']
+    assert self.manager._chestnut_alerts["Offroad_ChestnutModelDownloading"] is False
 
   def test_the_fetch_leaves_git_alone(self):
     # launch skips a staged update when anything in .git is newer than .overlay_init
