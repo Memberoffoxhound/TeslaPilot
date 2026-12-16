@@ -863,6 +863,13 @@ class TestBundledFetch(ManagerDownloadTestBase):
     assert self.model.read_bytes() == self.data
     assert self.leftovers() == ['big_driving_tinygrad.pkl']
 
+  def test_the_download_thread_is_a_daemon(self):
+    self.manager._bundled_pull_started = False
+    with mock.patch.object(manager_module.threading, 'Thread') as thread:
+      self.manager._pull_bundled_big_model()
+    assert thread.call_args.kwargs == {'target': self.manager._fetch_bundled_big_model, 'daemon': True}
+    thread.return_value.start.assert_called_once()
+
   def test_the_temp_file_is_beside_the_model(self):
     with mock.patch.object(manager_module, '_download_ranged', wraps=manager_module._download_ranged) as ranged:
       self.manager._fetch_bundled_big_model()
