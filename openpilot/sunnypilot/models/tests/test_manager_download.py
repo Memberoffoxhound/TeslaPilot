@@ -868,6 +868,12 @@ class TestBundledFetch(ManagerDownloadTestBase):
       assert self.model.read_bytes() == bad
     assert self.get.call_count == 0
 
+  def test_the_model_keeps_its_mode(self):
+    os.chmod(self.model, 0o755)
+    self.manager._fetch_bundled_big_model()
+    assert self.model.read_bytes() == self.data
+    assert self.model.stat().st_mode & 0o777 == 0o755
+
   def test_a_full_disk_keeps_the_pointer_and_clears_the_temp_file(self):
     full = OSError(errno.ENOSPC, 'No space left on device')
     with mock.patch.object(manager_module, '_fetch_piece', side_effect=full):
