@@ -1018,6 +1018,12 @@ class TestBundledFetch(ManagerDownloadTestBase):
     self.manager._fetch_bundled_big_model()
     assert (ds.verifying, 99) in [(s, p) for s, p, _ in seen]
 
+  def test_the_pull_publishes_downloading_at_zero_first(self):
+    ds = custom.ModelManagerSP.DownloadStatus
+    seen = self.published_progress()
+    self.manager._fetch_bundled_big_model()
+    assert seen[0][:2] == (ds.downloading, 0)
+
   def test_the_temp_file_is_beside_the_model(self):
     with mock.patch.object(manager_module, '_prepare_target', wraps=manager_module._prepare_target) as prepare:
       self.manager._fetch_bundled_big_model()
