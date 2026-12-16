@@ -940,6 +940,33 @@ class TestBundledFetch(ManagerDownloadTestBase):
     assert self.manager.selected_bundle is pick
     assert pick.status == ds.downloading
 
+  def test_the_picker_is_released_after_a_good_pull(self):
+    ds = custom.ModelManagerSP.DownloadStatus
+    published = []
+    def record(*args):
+      b = self.manager.selected_bundle
+      published.append(None if b is None else (b.internalName, b.status))
+    self.pm.send.side_effect = record
+    self.manager._fetch_bundled_big_model()
+    assert ('Springbock (default)', ds.cached) in published
+    assert published[-1] is None
+    assert self.manager.selected_bundle is None
+    assert self.model.read_bytes() == self.data
+
+  def test_the_picker_is_released_after_a_failed_pull(self):
+    ds = custom.ModelManagerSP.DownloadStatus
+    published = []
+    def record(*args):
+      b = self.manager.selected_bundle
+      published.append(None if b is None else (b.internalName, b.status))
+    self.pm.send.side_effect = record
+    self.server.corrupt = True
+    self.manager._fetch_bundled_big_model()
+    assert ('Springbock (default)', ds.failed) in published
+    assert published[-1] is None
+    assert self.manager.selected_bundle is None
+    assert self.model.read_bytes() == self.pointer
+
   def test_the_temp_file_is_beside_the_model(self):
     with mock.patch.object(manager_module, '_prepare_target', wraps=manager_module._prepare_target) as prepare:
       self.manager._fetch_bundled_big_model()
