@@ -852,6 +852,13 @@ class TestBundledFetch(ManagerDownloadTestBase):
     assert self.model.read_bytes() == self.data
     assert self.leftovers() == ['big_driving_tinygrad.pkl']
 
+  def test_the_temp_file_is_beside_the_model(self):
+    with mock.patch.object(manager_module, '_download_ranged', wraps=manager_module._download_ranged) as ranged:
+      self.manager._fetch_bundled_big_model()
+    part = Path(ranged.call_args.args[1])
+    assert part.parent == self.model.parent
+    assert part.name == '.big_driving_tinygrad.pkl.part'
+
   def test_a_slow_server_hits_the_deadline_and_cancels_the_pieces(self):
     self.server.drip = 0.05  # a full piece would take 50 s
     self.addCleanup(self.server.stop.set)
