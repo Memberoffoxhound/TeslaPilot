@@ -831,6 +831,16 @@ class TestBundledFetch(ManagerDownloadTestBase):
     with mock.patch.object(manager_module, 'threading', inline):
       self.manager._pull_bundled_big_model()
 
+  def test_a_pull_shows_downloading_until_the_fetch_ends(self):
+    seen = []
+    def downloading():
+      seen.append(self.manager._chestnut_alerts["Offroad_ChestnutModelDownloading"])
+    with mock.patch.object(manager_module.ModelManagerSP, '_fetch_bundled_big_model', side_effect=downloading):
+      self.pull()
+    assert seen == [True]
+    self.manager._fetch_bundled_big_model()
+    assert self.manager._chestnut_alerts["Offroad_ChestnutModelDownloading"] is False
+
   def test_a_stale_part_file_is_removed_before_a_pull(self):
     part = self.dir / '.big_driving_tinygrad.pkl.part'
     part.write_bytes(b'x' * 50_000)  # left by a manager killed mid-download
