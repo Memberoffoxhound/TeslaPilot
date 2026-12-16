@@ -75,6 +75,7 @@ class ServerState:
   support_ranges: bool = True
   corrupt: bool = False
   drip: float = 0.0  # seconds between single bytes
+  hang: threading.Event | None = None  # hold every response before its headers
   stop: threading.Event = dataclasses.field(default_factory=threading.Event)
 
 
@@ -86,6 +87,8 @@ class DownloadHandler(http.server.BaseHTTPRequestHandler):
 
   def do_GET(self):
     state = self.state
+    if state.hang is not None and self.headers.get('Range') != 'bytes=0-0':
+      state.hang.wait(timeout=10)  # the probe answers, the piece reads hang
     body = WHOLE_BODY
     if state.corrupt:
       # flip every bit of one mid-file byte: same size, so only the hash check can catch it
@@ -979,6 +982,18 @@ class TestBundledFetch(ManagerDownloadTestBase):
     self.manager._fetch_bundled_big_model()
     assert ds.failed in published
     assert ds.cached not in published
+
+  def test_a_hung_read_does_not_hold_the_deadline(self):
+    self.server.hang = threading.Event()
+    self.addCleanup(self.server.hang.set)
+    self.enterContext(mock.patch.object(manager_module, 'BUNDLED_PULL_TIMEOUT', 0.5))
+    start = time.monotonic()
+    self.manager._fetch_bundled_big_model()
+    assert time.monotonic() - start < 3
+    assert self.model.read_bytes() == self.pointer
+    assert self.leftovers() == ['big_driving_tinygrad.pkl']
+    assert self.manager.selected_bundle is None
+    assert self.manager._chestnut_alerts["Offroad_ChestnutModelDownloading"] is False
 
   def test_the_temp_file_is_beside_the_model(self):
     with mock.patch.object(manager_module, '_prepare_target', wraps=manager_module._prepare_target) as prepare:
