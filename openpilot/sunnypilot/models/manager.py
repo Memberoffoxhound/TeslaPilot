@@ -215,7 +215,7 @@ class ModelManagerSP:
     self._set_progress(artifact, custom.ModelManagerSP.DownloadStatus.downloading, progress, eta, speed)
 
   async def _report_until_done(self, tasks: list[asyncio.Future], artifact, progress: _Progress, total: int,
-                               started: tuple[int, float], deadline: float | None = None, bundled: bool = False) -> None:
+                               started: tuple[int, float], deadline: float | None = None) -> None:
     pending = set(tasks)
     last_bytes, last_time = started
     speed = 0.0
@@ -223,7 +223,7 @@ class ModelManagerSP:
       done, pending = await asyncio.wait(pending, timeout=REPORT_INTERVAL)
       for task in done:
         task.result()  # re-raises a worker failure
-      if not bundled and self._download_interrupted():
+      if deadline is None and self._download_interrupted():
         raise DownloadCancelled("Download cancelled")
       if deadline is not None and time.monotonic() > deadline:
         raise TimeoutError("download timed out")
@@ -237,7 +237,7 @@ class ModelManagerSP:
       last_time, last_bytes = now, done_bytes
       self._publish_progress(artifact, done_bytes, total, speed)
 
-  async def _download_file(self, url: str, path: str, artifact, deadline: float | None = None, bundled: bool = False) -> None:
+  async def _download_file(self, url: str, path: str, artifact, deadline: float | None = None) -> None:
     self._download_start_times[artifact.fileName] = time.monotonic()
     loop = asyncio.get_running_loop()
 
@@ -253,7 +253,7 @@ class ModelManagerSP:
       tasks = [loop.run_in_executor(pool, _fetch_piece, url, path, i, start, end, progress, cancel, self._block_size)
                for i, (start, end) in enumerate(pieces)]
       try:
-        await self._report_until_done(tasks, artifact, progress, total, started, deadline, bundled)
+        await self._report_until_done(tasks, artifact, progress, total, started, deadline)
       except BaseException as e:
         cancel.set()
         if isinstance(e, DownloadCancelled):
@@ -265,7 +265,7 @@ class ModelManagerSP:
         raise
     finally:
       # a bundled worker stuck in a slow read ends at its next block, not the deadline
-      pool.shutdown(wait=not bundled, cancel_futures=True)
+      pool.shutdown(wait=deadline is None, cancel_futures=True)
     del self._download_start_times[artifact.fileName]
 
   async def _process_artifact(self, artifact, destination_path: str) -> None:
@@ -433,7 +433,7 @@ class ModelManagerSP:
     self.selected_bundle = bundle
     bundle.status = status.downloading
     self._set_progress(artifact, status.downloading, 0)
-    await self._download_file(url, str(part), artifact, time.monotonic() + BUNDLED_PULL_TIMEOUT, bundled=True)
+    await self._download_file(url, str(part), artifact, time.monotonic() + BUNDLED_PULL_TIMEOUT)
     self._set_progress(artifact, status.verifying, 99)
 
   def _publish_bundled(self, bundle, status, progress: float) -> None:
