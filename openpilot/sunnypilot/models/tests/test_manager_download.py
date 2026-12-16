@@ -995,6 +995,23 @@ class TestBundledFetch(ManagerDownloadTestBase):
     assert self.manager.selected_bundle is None
     assert self.manager._chestnut_alerts["Offroad_ChestnutModelDownloading"] is False
 
+  def published_progress(self):
+    seen = []
+    def record(*args):
+      b = self.manager.selected_bundle
+      if b is not None and b.internalName.endswith(' (default)'):
+        p = b.models[0].artifact.downloadProgress
+        seen.append((p.status, p.progress, self.model.read_bytes() == self.data))
+    self.pm.send.side_effect = record
+    return seen
+
+  def test_cached_is_published_only_after_the_rename(self):
+    ds = custom.ModelManagerSP.DownloadStatus
+    seen = self.published_progress()
+    self.manager._fetch_bundled_big_model()
+    cached = [x for x in seen if x[0] == ds.cached]
+    assert cached and all(renamed for _, _, renamed in cached)
+
   def test_the_temp_file_is_beside_the_model(self):
     with mock.patch.object(manager_module, '_prepare_target', wraps=manager_module._prepare_target) as prepare:
       self.manager._fetch_bundled_big_model()
