@@ -9,7 +9,6 @@ import raylib_nb as rl
 
 from openpilot.common.constants import CV
 from openpilot.selfdrive.ui import tripstats
-from openpilot.selfdrive.ui.tripstats.store import STREAK_E
 from openpilot.selfdrive.ui.layouts.settings.common import theme_color
 from openpilot.selfdrive.ui.ui_state import ui_state
 from openpilot.system.ui.lib.application import gui_app, FontWeight
@@ -200,7 +199,7 @@ class StatsEngageWidget(_StatsPage):
     step = 30.0
     left = right - step * 7
     for i, d in enumerate(v["week_days"]):
-      _draw_check(left + i * step + step / 2, y + cr, cr, d["e"] > STREAK_E)
+      _draw_check(left + i * step + step / 2, y + cr, cr, d["e"] > 0)
     y += 36
 
     val_col_w = max((measure_text_cached(vfont, val, val_sz).x for _l, val, _c in rows), default=0.0)

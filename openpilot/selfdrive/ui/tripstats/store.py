@@ -103,6 +103,17 @@ def longest_streak(days: dict) -> int:
   return longest
 
 
+def current_streak(days: dict, today: date) -> int:
+  # Consecutive days with any engagement, ending today; an undriven today doesn't break it yet.
+  on = {date.fromisoformat(k) for k, (_, e) in days.items() if e > 0}
+  if today not in on and days.get(today.isoformat(), (0.0, 0.0))[0] <= 0:
+    today -= timedelta(days=1)
+  n = 0
+  while today in on:
+    n, today = n + 1, today - timedelta(days=1)
+  return n
+
+
 def view(data: dict, open_drives=(), at: datetime | None = None, tz: tzinfo | None = None, first: int = 6) -> dict:
   # Day, Week, the week's days, six months, lifetime, streaks, best stretch, in tz (None: the system zone).
   # The week starts on first (date.weekday(), 6 = Sunday) and holds the current local week; stored days are
@@ -129,4 +140,4 @@ def view(data: dict, open_drives=(), at: datetime | None = None, tz: tzinfo | No
           "week_m": wm, "week_e": we, "week_pct": engaged_pct(we, wm), "week_days": week, "today_i": (today - start).days,
           "months": months,
           "life_m": lm, "life_e": le, "pct": engaged_pct(le, lm), "longest_m": data["record_m"],
-          "streak_days": max(data["streak_max"], longest_streak(days))}
+          "streak_days": current_streak(days, today)}

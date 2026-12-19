@@ -76,10 +76,10 @@ def test_streak_best():
   d = fresh()
   for day in (1, 2, 3, 4, 5, 10, 11, 12):
     d = add(d, drv(), wall(2026, 10, day, 12))
-  d = add(d, drv(e=0.5), wall(2026, 10, 13, 12))      # driven, not engaged: doesn't count
+  d = add(d, drv(e=0.0), wall(2026, 10, 13, 12))      # driven, not engaged: doesn't count
   assert store.longest_streak(d["days"]) == 5
-  v = store.view(d, at=at(2026, 10, 13, 12))
-  assert v["streak_days"] == 5          # the card / Statistics show the best ever
+  assert store.view(d, at=at(2026, 10, 12, 20))["streak_days"] == 3   # the current run, not the best
+  assert store.view(d, at=at(2026, 10, 13, 20))["streak_days"] == 0
   assert store.longest_streak({}) == 0
 
 
@@ -90,7 +90,7 @@ def test_best_streak_outlives_pruning():
   assert d["streak_max"] == 7
   d = add(d, drv(), wall(2026, 10, 29, 12))
   assert "2025-01-01" not in d["days"] and d["streak_max"] == 7
-  assert store.view(d, at=at(2026, 10, 29, 13))["streak_days"] == 7
+  assert store.view(d, at=at(2026, 10, 29, 13))["streak_days"] == 1   # the old best isn't shown
 
 
 def test_drive_in_progress_counts_today_and_streak():
@@ -98,6 +98,50 @@ def test_drive_in_progress_counts_today_and_streak():
   v = store.view(d, [drv(m=2000.0, e=2000.0, best_m=1500.0)], at=at(2026, 10, 29, 9))
   assert v["today_m"] == 2000 and v["streak_days"] == 2 and v["longest_m"] == 1500 and v["life_m"] == 3000
   assert "2026-10-29" not in d["days"]                             # view never writes the store
+
+
+def test_current_streak_consecutive_days():
+  d = fresh()
+  for day in (10, 11, 12):
+    d = add(d, drv(), wall(2026, 10, day, 12))
+  assert store.view(d, at=at(2026, 10, 12, 20))["streak_days"] == 3
+
+
+def test_current_streak_resets_after_driven_days_without_engagement():
+  d = fresh()
+  for day in range(1, 6):
+    d = add(d, drv(), wall(2026, 10, day, 12))
+  for day in range(6, 10):
+    d = add(d, drv(e=0.0), wall(2026, 10, day, 12))   # driven on FSD, never engaged
+  assert d["streak_max"] == 5
+  assert store.view(d, at=at(2026, 10, 9, 20))["streak_days"] == 0
+  assert store.view(d, at=at(2026, 10, 10, 8))["streak_days"] == 0    # next day, not driven yet
+
+
+def test_current_streak_counts_tiny_engagement():
+  d = add(fresh(), drv(), wall(2026, 10, 11, 12))
+  d = add(d, drv(m=50000.0, e=0.2), wall(2026, 10, 12, 12))           # under 1 m, shows 0%
+  v = store.view(d, at=at(2026, 10, 12, 20))
+  assert v["today_pct"] == 0 and v["streak_days"] == 2
+
+
+def test_current_streak_today_driven_without_engagement_is_zero():
+  d = fresh()
+  for day in (10, 11):
+    d = add(d, drv(), wall(2026, 10, day, 12))
+  assert store.view(d, at=at(2026, 10, 12, 8))["streak_days"] == 2
+  d = add(d, drv(e=0.0), wall(2026, 10, 12, 12))
+  assert store.view(d, at=at(2026, 10, 12, 20))["streak_days"] == 0
+
+
+def test_current_streak_today_not_driven_keeps_yesterdays_run():
+  d = fresh()
+  for day in (10, 11):
+    d = add(d, drv(), wall(2026, 10, day, 12))
+  assert store.view(d, at=at(2026, 10, 12, 8))["streak_days"] == 2
+  assert store.view(d, at=at(2026, 10, 13, 8))["streak_days"] == 0    # a whole day with no engagement passed
+  parked = [drv(m=0.0, e=0.0)]                                       # onroad today, not moved yet
+  assert store.view(d, parked, at=at(2026, 10, 12, 8))["streak_days"] == 2
 
 
 # -- dating, pruning, a bad param ------------------------------------------------------------
