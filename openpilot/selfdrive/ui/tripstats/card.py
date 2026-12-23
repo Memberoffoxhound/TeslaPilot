@@ -20,7 +20,7 @@ def eligible(drive: dict | None) -> bool:
 
 def fmt_dist(meters: float, metric: bool) -> tuple[str, str]:
   d = meters / 1000.0 if metric else meters * CV.METER_TO_MILE
-  return (f"{d:.1f}" if d < 9.95 else f"{int(round(d))}"), ("km" if metric else "mi")
+  return (f"{d:.1f}" if d < 999.95 else f"{int(round(d))}"), ("km" if metric else "mi")
 
 
 def card_columns(drive: dict, streak_days: int, metric: bool) -> list[tuple[str, str, str]]:
@@ -48,6 +48,14 @@ def column_slots(cols, avail: float, value_w, label_w, gap: float = COL_GAP) -> 
     n -= 1
   slot = avail / max(1, n)
   return [(slot * (i + 0.5), vw, lw) for i, (vw, lw) in enumerate(widths[:n])]
+
+
+def columns_fit(slots, avail: float, gap: float = COL_GAP) -> bool:
+  # Every column stays in its slot, at least gap from its neighbors.
+  slot = avail / max(1, len(slots))
+  ws = [max(vw, lw) for _, vw, lw in slots]
+  return (all((a + b) / 2 + gap <= slot for a, b in itertools.pairwise(ws)) and
+          (not ws or (ws[0] <= slot and ws[-1] <= slot)))
 
 
 def timeline_runs(codes: str) -> list[tuple[int, int, int]]:

@@ -7,6 +7,7 @@ from openpilot.selfdrive.ui import tripstats as ts
 from openpilot.selfdrive.ui.tripstats import card as tc, recorder as rc, store
 
 MI = 1609.344
+KM = 1000.0
 
 
 def summary(m=3000.0, dur=300.0, end=1_760_000_000.0, **kw):
@@ -192,7 +193,7 @@ def test_best_stretch_resets_on_every_engagement_and_record_keeps_best():
 def test_card_columns():
   cols = tc.card_columns(summary(m=6.78 * MI, best_m=1.21 * MI) | {"e": 0.81 * 6.78 * MI}, 4, metric=False)
   assert cols == [("6.8", "mi", "driven"), ("81", "%", "engaged"), ("1.2", "mi", "streak"), ("4", "", "day streak")]
-  assert tc.card_columns(summary(m=52 * MI), 0, metric=False)[0] == ("52", "mi", "driven")
+  assert tc.card_columns(summary(m=52 * MI), 0, metric=False)[0] == ("52.0", "mi", "driven")
   assert tc.card_columns(summary(m=5000), 0, metric=True)[0] == ("5.0", "km", "driven")
 
 
@@ -301,3 +302,15 @@ def test_recorder_uses_start_order():
   t = drive(rec, 4, 20.0, False, 0.0, state="disabled", alert_status="userPrompt", alert_type="x")
   drive(rec, 4, 20.0, True, t, state="enabled", alert_status="userPrompt", alert_type="x")
   assert rec.timeline.codes() == "ppee"                 # the later engage covers the earlier alert, as in connect
+
+
+def test_fmt_dist_one_decimal_up_to_999():
+  for d, want in ((0.7, "0.7"), (9.9, "9.9"), (17.7, "17.7"), (99.9, "99.9"), (999.9, "999.9"), (1000.0, "1000"), (1234.6, "1235")):
+    assert tc.fmt_dist(d * MI, False) == (want, "mi")
+    assert tc.fmt_dist(d * KM, True) == (want, "km")
+
+
+def test_columns_fit():
+  assert tc.columns_fit([(83.3, 150.0, 60.0), (250.0, 80.0, 87.0), (416.7, 150.0, 60.0)], 500)
+  assert not tc.columns_fit([(83.3, 170.0, 60.0), (250.0, 80.0, 87.0), (416.7, 150.0, 60.0)], 500)   # edge column overflows
+  assert not tc.columns_fit([(62.5, 120.0, 60.0), (187.5, 120.0, 60.0), (312.5, 120.0, 60.0), (437.5, 60.0, 60.0)], 500)

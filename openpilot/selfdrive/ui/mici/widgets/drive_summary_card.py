@@ -27,6 +27,7 @@ LAST_HEADLINE = "last trip summary"        # at start, for a trip whose card nev
 HEAD_SIZE, HEAD_Y = 62, 2          # alert text1 is 70-82 Inter Bold; 62 leaves room for the stats
 HEAD_MIN = 50                      # smallest a long headline shrinks to
 VAL_SIZE, UNIT_SIZE, LBL_SIZE = 46, 24, 22
+VAL_MIN = 34                       # smallest the values shrink to
 VAL_Y, LBL_Y = 80, 130
 TL_Y, TL_H = 161, 18
 TRIP_Y = 189
@@ -73,6 +74,7 @@ class DriveSummaryCard:
     self._cols: list[tuple[str, str, str]] = []
     self._slots: list[tuple[float, float, float]] = []
     self._slots_w = -1.0
+    self._val_size, self._unit_size = VAL_SIZE, UNIT_SIZE
     self._runs: list[tuple[int, int, int]] = []
     self._n_buckets = 0
     self._today = ("day", "")
@@ -138,13 +140,27 @@ class DriveSummaryCard:
     draw_check_badge(bcx, y + HEAD_Y + HEAD_SIZE * 1.16 * 0.56, br, tc.accent_rgb())
 
     # Center each value and unit above its label.
-    vs, us, ls = VAL_SIZE, UNIT_SIZE, LBL_SIZE
-    vy, ly = y + VAL_Y, y + LBL_Y
+    ls = LBL_SIZE
+    ly = y + LBL_Y
     if self._slots_w != w:
       self._slots_w = w
-      self._slots = tc.column_slots(self._cols, w - 2 * PAD,
-                                    lambda v, u: measure_text_cached(bold, v, vs).x + (UNIT_GAP + measure_text_cached(bold, u, us).x if u else 0),
-                                    lambda lbl: measure_text_cached(roman, lbl, ls).x)
+      avail = w - 2 * PAD
+
+      def slots_at(cols, vs, us):
+        return tc.column_slots(cols, avail,
+                               lambda v, u: measure_text_cached(bold, v, vs).x + (UNIT_GAP + measure_text_cached(bold, u, us).x if u else 0),
+                               lambda lbl: measure_text_cached(roman, lbl, ls).x)
+
+      vs, us = VAL_SIZE, UNIT_SIZE
+      self._slots = slots_at(self._cols, vs, us)
+      cols = self._cols[:len(self._slots)]   # keep the columns picked at full size; never shrink to win back day streak
+      while vs > VAL_MIN and not tc.columns_fit(self._slots, avail):   # 3 wide columns can overflow; shrink until they fit
+        vs -= 2
+        us = round(vs * UNIT_SIZE / VAL_SIZE)
+        self._slots = slots_at(cols, vs, us)
+      self._val_size, self._unit_size = vs, us
+    vs, us = self._val_size, self._unit_size
+    vy = y + VAL_Y + (VAL_SIZE - vs) * ASCENT * 1.16   # same baseline when shrunk
     for (v, u, lbl), (center, vw, lw) in zip(self._cols, self._slots, strict=False):
       sx = x + PAD + center
       v0 = sx - vw / 2
