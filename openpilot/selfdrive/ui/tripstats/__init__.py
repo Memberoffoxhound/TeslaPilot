@@ -142,8 +142,9 @@ def tick(ui_state) -> None:
     v = engaged = False
     state, alert, alert_type = "", "normal", ""
     if started:
-      cs = sm["carState"]
-      v = max(0.0, float(cs.vEgo))
+      v = 0.0
+      if sm.recv_frame["carState"] >= ui_state.started_frame:   # not the last drive's speed
+        v = max(0.0, float(sm["carState"].vEgo))
       if sm.recv_frame["selfdriveState"] >= ui_state.started_frame:
         ss = sm["selfdriveState"]
         engaged = bool(ss.enabled)

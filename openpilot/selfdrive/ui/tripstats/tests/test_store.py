@@ -255,7 +255,7 @@ class World:
     self.params.d["DriveSummary"] = True
     self.v, self.engaged = 0.0, False
     self.ui = types.SimpleNamespace(params=self.params, started=False, started_frame=0, sm=self)
-    self.recv_frame = {"selfdriveState": 1}
+    self.recv_frame = {"carState": 1, "selfdriveState": 1}
     monkeypatch.setattr(ts, "time", types.SimpleNamespace(monotonic=lambda: self.mono))
     monkeypatch.setattr(ts, "wall_now", lambda: self.wall)
     monkeypatch.setattr(ts, "system_time_valid", lambda: self.valid)
@@ -382,3 +382,18 @@ def test_module_is_brand_free_and_light():
     for word in ("tesla", "jetlink", "gear", "park", "chicago", "america/", "asia/", "europe/", "australia/"):
       assert word not in code, (f.name, word)
 
+
+
+def test_stale_car_state_at_drive_start_adds_no_distance(monkeypatch, tmp_path):
+  # The UI kept running from the last drive, whose shutdown speed is still in carState.
+  w = World(monkeypatch, tmp_path)
+  w.run(1, started=True)
+  w.run(60, v=20.0)
+  w.run(rc.MERGE_S + 0.2, v=0.0, started=False)
+  w.ui.started_frame = 10
+  w.recv_frame = {"carState": 5, "selfdriveState": 5}
+  w.run(5, started=True, v=79.889)                     # stale: no distance
+  assert ts.live.m == 0.0
+  w.recv_frame = {"carState": 10, "selfdriveState": 10}
+  w.run(10, v=20.0)                                    # fresh: 200 m
+  assert ts.live.m == pytest.approx(200, rel=0.02)
