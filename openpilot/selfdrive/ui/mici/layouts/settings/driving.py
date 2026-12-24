@@ -73,6 +73,11 @@ class DrivingLayoutMici(NavScroller):
                                                                "Use the steering wheel distance button on supported cars.")
     self._alc_btn = BigToggle("auto lane change", initial_state=ui_state.params.get_bool("AutoLaneChangeEnabled"),
                               toggle_callback=self._on_alc)
+    self._ssa_toggle = BigParamControl("set speed assist", "SetSpeedAssist",
+                                       description="Accelerate up to the set speed, or the following distance behind a lead,\n" +
+                                                   "when the driving model would drive slower. The model still decides when to slow down.\n" +
+                                                   "Needs openpilot longitudinal control.")
+    self._ssa_toggle.set_enabled(lambda: ui_state.has_longitudinal_control)
     self._initial_cruise_speed = InitialCruiseSpeedButton()
 
     # MADS, changes only offroad; sub-options only for the car's brand
@@ -118,6 +123,7 @@ class DrivingLayoutMici(NavScroller):
     self._scroller.add_widgets([
       self._alc_btn,
       self._personality_toggle,
+      self._ssa_toggle,
       self._initial_cruise_speed,
       self._mads_btn,
       self._mads_main_cruise,
@@ -134,6 +140,7 @@ class DrivingLayoutMici(NavScroller):
     # Toggle lists
     self._refresh_toggles = (
       ("AutoLaneChangeEnabled", self._alc_btn),
+      ("SetSpeedAssist", self._ssa_toggle),
       ("Mads", self._mads_btn),
       (mads.MAIN_CRUISE, self._mads_main_cruise),
       (mads.UNIFIED, self._mads_unified),
@@ -167,6 +174,11 @@ class DrivingLayoutMici(NavScroller):
   def show_event(self):
     super().show_event()
     self._update_toggles()
+
+  def scroll_to_set_speed_assist(self):
+    self._scroller._layout()
+    w = self._ssa_toggle
+    self._scroller.scroll_to((w.rect.x + w.rect.width / 2) - (self._rect.x + self._rect.width / 2), smooth=True)
 
   def scroll_to_mads(self):
     self._scroller._layout()
@@ -205,6 +217,7 @@ class DrivingLayoutMici(NavScroller):
 
     if ui_state.CP is not None:
       self._personality_toggle.set_visible(ui_state.has_longitudinal_control)
+    self._ssa_toggle.set_value("" if ui_state.has_longitudinal_control else "needs op long")
 
     self._mads_brake._load_value()
     self._mads_screen._load_value()

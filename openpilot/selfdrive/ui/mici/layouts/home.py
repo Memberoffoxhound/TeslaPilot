@@ -316,6 +316,8 @@ class MiciHomeLayout(Widget):
     self._chestnut_fill_icon = FillIcon("icons_mici/chestnut.png", (54, 40))
     self._mic_icon = IconWidget("icons_mici/microphone.png", (32, 46))
     self._body_icon = IconWidget("icons_mici/body.png", (54, 37))
+    # shown only while the toggle is on with openpilot longitudinal, just left of the chestnut icons
+    self._ssa_icon = IconWidget("icons_mici/set_speed_assist.png", (48, 48))
 
     self._alerts_pill = AlertsPill()
 
@@ -325,6 +327,7 @@ class MiciHomeLayout(Widget):
       self._long_badge,
       self._mads_badge,
       self._usb_icon,
+      self._ssa_icon,
       self._chestnut_icon,
       self._chestnut_loading_icon,
       self._chestnut_failed_icon,
@@ -346,6 +349,9 @@ class MiciHomeLayout(Widget):
     self._on_mads_click: Callable | None = None
     self._accel_hit = rl.Rectangle(0, 0, 0, 0)
     self._on_models_click: Callable | None = None
+    self._ssa_on = False
+    self._ssa_hit = rl.Rectangle(0, 0, 0, 0)
+    self._on_ssa_click: Callable | None = None
     self._wake_pending = True  # greet on boot
     self._wake_start: float | None = None
 
@@ -361,6 +367,7 @@ class MiciHomeLayout(Widget):
     self._day_txt = ("day", fmt_trip(t["today_m"], t["today_e"], ui_state.is_metric))
     self._week_txt = ("week", fmt_trip(t["week_m"], t["week_e"], ui_state.is_metric))
     self._mads_on = ui_state.mads_enabled
+    self._ssa_on = ui_state.params.get_bool("SetSpeedAssist")
 
   def play_wake_animation(self):
     self._wake_pending = True
@@ -379,6 +386,7 @@ class MiciHomeLayout(Widget):
   def set_callbacks(self, on_settings: Callable | None = None, on_alerts: Callable | None = None,
                     on_stats: Callable | None = None,
                     on_mads: Callable | None = None,
+                    on_set_speed_assist: Callable | None = None,
                     on_models: Callable | None = None,
                     alert_count_callback: Callable[[], int] | None = None,
                     alert_icon_callback: Callable[[], rl.Texture | None] | None = None):
@@ -387,12 +395,15 @@ class MiciHomeLayout(Widget):
     self._on_stats_click = on_stats
     self._on_mads_click = on_mads
     self._on_models_click = on_models
+    self._on_ssa_click = on_set_speed_assist
     self._alert_count_callback = alert_count_callback
     self._alerts_pill.set_alert_count_callback(alert_count_callback, alert_icon_callback)
 
   def _handle_mouse_release(self, mouse_pos: MousePos):
     pos = rl.Vector2(mouse_pos.x, mouse_pos.y)
-    for click, hit in ((self._on_mads_click, self._mads_hit), (self._on_models_click, self._accel_hit), (self._on_stats_click, self._trip_hit)):
+    clicks = ((self._on_mads_click, self._mads_hit), (self._on_ssa_click, self._ssa_hit),
+              (self._on_models_click, self._accel_hit), (self._on_stats_click, self._trip_hit))
+    for click, hit in clicks:
       if click and hit.width > 0 and rl.check_collision_point_rec(pos, hit):
         click()
         return
@@ -489,6 +500,7 @@ class MiciHomeLayout(Widget):
     self._mic_icon.set_visible(ui_state.recording_audio)
     self._body_icon.set_visible(bool(ui_state.is_body))
     self._mads_badge.set_visible(self._mads_on)
+    self._ssa_icon.set_visible(self._ssa_on and bool(ui_state.has_longitudinal_control))
 
     visible = [w for w in self._status_bar_layout.widgets if w.is_visible]
     if len(visible) > 1:
@@ -499,6 +511,7 @@ class MiciHomeLayout(Widget):
     footer_rect = rl.Rectangle(self.rect.x + HOME_PADDING, self.rect.y + self.rect.height - 48, self.rect.width - HOME_PADDING, 48)
     self._status_bar_layout.render(footer_rect)
     self._mads_hit = _hit_box(self._mads_badge)
+    self._ssa_hit = _hit_box(self._ssa_icon)
     # the accelerator icon opens Settings > Models
     self._accel_hit = _hit_box(next((w for w in (self._chestnut_icon, self._chestnut_loading_icon, self._chestnut_failed_icon,
                                                  self._chestnut_fill_icon) if w.is_visible), None))

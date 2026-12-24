@@ -72,6 +72,10 @@ class SettingsLayout(NavScroller):
 
     self._font_medium = gui_app.font(FontWeight.MEDIUM)
 
+  def show_set_speed_assist(self):
+    gui_app.push_widget(self._driving_panel)
+    self._driving_panel.set_shown_callback(self._driving_panel.scroll_to_set_speed_assist)
+
   def show_mads(self):
     gui_app.push_widget(self._driving_panel)
     self._driving_panel.set_shown_callback(self._driving_panel.scroll_to_mads)
