@@ -8,6 +8,7 @@ from openpilot.common.filter_simple import FirstOrderFilter
 from openpilot.common.realtime import DT_MDL
 from openpilot.selfdrive.modeld.constants import ModelConstants
 from openpilot.selfdrive.controls.lib.accel_boost import AccelBoost
+from openpilot.selfdrive.controls.lib.set_speed_assist import SetSpeedAssist, approach_accel
 from openpilot.selfdrive.controls.lib.curve_speed import CurveSpeed
 from openpilot.selfdrive.controls.lib.longcontrol import LongCtrlState
 from openpilot.selfdrive.controls.lib.longitudinal_mpc_lib.long_mpc import LongitudinalMpc, LongitudinalPlanSource
@@ -39,6 +40,7 @@ class LongitudinalPlanner:
     self.dt = dt
     self.accel_boost = AccelBoost()
     self.curve_speed = CurveSpeed(dt)
+    self.set_speed_assist = SetSpeedAssist(CP)
 
     self.v_desired_filter = FirstOrderFilter(init_v, 2.0, self.dt)
     self.a_cruise = init_a
@@ -111,7 +113,15 @@ class LongitudinalPlanner:
     self.a_cruise = get_cruise_accel(v_cruise, self.v_desired_filter.x, self.a_cruise, self.output_a_target, self.dt, a_cruise_min)
     cruise_should_stop = should_stop(v_ego, self.a_cruise)
 
-    output_a_target_e2e = self.accel_boost.update(sm, output_a_target_e2e, curve_offset)
+    # Set Speed Assist shapes the model's accel itself, so the boost only applies with it off.
+    # The boost runs every frame so its filters stay current when the assist is turned off.
+    self.set_speed_assist.refresh()
+    output_a_target_e2e_boosted = self.accel_boost.update(sm, output_a_target_e2e, curve_offset)
+    if not self.set_speed_assist.enabled:
+      output_a_target_e2e = output_a_target_e2e_boosted
+
+    a_floor = min(output_a_target_mpc, self.a_cruise, approach_accel(v_ego, v_cruise, personality))
+    output_a_target_e2e = self.set_speed_assist.update(sm, output_a_target_e2e, a_floor, reset_state)
 
     candidates = [(output_a_target_mpc, self.mpc.source, output_should_stop_mpc),
                   (self.a_cruise, LongitudinalPlanSource.cruise, cruise_should_stop),
@@ -142,6 +152,7 @@ class LongitudinalPlanner:
     longitudinalPlan.fcw = self.fcw
 
     longitudinalPlan.aTarget = float(self.output_a_target)
+    longitudinalPlan.setSpeedAssist = float(self.set_speed_assist.lift)
     longitudinalPlan.shouldStop = bool(self.output_should_stop)
     longitudinalPlan.allowBrake = True
 
