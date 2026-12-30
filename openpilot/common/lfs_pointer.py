@@ -1,5 +1,5 @@
 POINTER = b'version https://git-lfs.github.com/spec/v1'
-BIG_MODEL = 'openpilot/selfdrive/modeld/models/big_driving_tinygrad.pkl'
+BIG_MODEL = 'openpilot/selfdrive/modeld/models/big_driving_tinygrad.safetensors'
 
 
 def is_lfs_pointer(path) -> bool:

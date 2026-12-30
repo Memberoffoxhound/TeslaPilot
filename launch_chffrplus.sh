@@ -4,7 +4,7 @@ DIR="$( cd "$( dirname "${BASH_SOURCE[0]}" )" >/dev/null && pwd )"
 
 source "$DIR/launch_env.sh"
 
-BIG_MODEL="openpilot/selfdrive/modeld/models/big_driving_tinygrad.pkl"
+BIG_MODEL="openpilot/selfdrive/modeld/models/big_driving_tinygrad.safetensors"
 
 # shallow installs leave the updater an LFS pointer, pull it before the flash loop
 function fetch_updater {

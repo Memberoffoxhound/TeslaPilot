@@ -49,4 +49,4 @@ def test_guard_runs_before_the_flash_loop():
 def test_updater_pull_skips_the_big_model():
   s = LAUNCH.read_text()
   assert '"$DIR/tools/lfs.sh" pull --exclude "$BIG_MODEL"' in s
-  assert 'BIG_MODEL="openpilot/selfdrive/modeld/models/big_driving_tinygrad.pkl"' in s
+  assert 'BIG_MODEL="openpilot/selfdrive/modeld/models/big_driving_tinygrad.safetensors"' in s

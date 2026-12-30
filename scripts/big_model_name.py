@@ -5,7 +5,7 @@ import subprocess
 from pathlib import Path
 
 ROOT = Path(__file__).resolve().parents[1]
-BIG_MODEL = 'openpilot/selfdrive/modeld/models/big_driving_tinygrad.pkl'
+BIG_MODEL = 'openpilot/selfdrive/modeld/models/big_driving_tinygrad.safetensors'
 NAME_FILE = ROOT / 'openpilot/selfdrive/modeld/models/big_model_name'
 SKIP = re.compile(r'bump|recompile|revert|^[0-9a-f-]{36}', re.I)
 
@@ -21,7 +21,7 @@ def model_name(subjects: list[str]) -> str | None:
 
 
 def main() -> None:
-  subjects = subprocess.run(['git', 'log', '--format=%s', '--', BIG_MODEL], cwd=ROOT, check=True, capture_output=True, text=True).stdout.splitlines()
+  subjects = subprocess.run(['git', 'log', '--format=%s', '--', BIG_MODEL, BIG_MODEL.replace('.safetensors', '.pkl')], cwd=ROOT, check=True, capture_output=True, text=True).stdout.splitlines()
   pointer = subprocess.run(['git', 'show', f'HEAD:{BIG_MODEL}'], cwd=ROOT, check=True, capture_output=True).stdout
   oid = re.search(rb'oid sha256:([0-9a-f]{64})', pointer)
   name = model_name(subjects)

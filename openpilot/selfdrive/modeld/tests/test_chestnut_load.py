@@ -25,7 +25,7 @@ def test_big_model_file_no_pick(monkeypatch):
 def test_order(monkeypatch):
   monkeypatch.setattr(modeld, 'big_model_file', lambda: '/data/media/0/models/a.pkl')
   monkeypatch.setattr(modeld, 'chestnut_compiled', lambda: True)
-  assert modeld.chestnut_pkls() == ['/data/media/0/models/a.pkl', helpers.modeld_pkl_path(True)]
+  assert modeld.chestnut_pkls() == ['/data/media/0/models/a.pkl', helpers.model_path('driving', True)]
   monkeypatch.setattr(modeld, 'chestnut_compiled', lambda: False)
   assert modeld.chestnut_pkls() == ['/data/media/0/models/a.pkl']
   monkeypatch.setattr(modeld, 'big_model_file', lambda: None)
@@ -65,7 +65,7 @@ def test_none_when_all_fail(monkeypatch):
 def test_bundled_warps_are_real():
   # a downloaded model uses the bundled big warps, so they must never be LFS pointers
   for size in ('1344x760', '1928x1208'):
-    p = Path(helpers.MODELS_DIR) / f'big_driving_warp_{size}_tinygrad.pkl'
+    p = Path(helpers.MODELS_DIR) / f'big_driving_warp_{size}_tinygrad.safetensors'
     assert p.is_file() and not helpers.is_lfs_pointer(p)
 
 
@@ -91,7 +91,7 @@ def test_output_slices_rejects_disallowed_class(monkeypatch):
 
 
 def test_chestnut_compiled_refuses_placeholders(tmp_path, monkeypatch):
-  names = ('big_driving_tinygrad.pkl', 'big_driving_warp_1344x760_tinygrad.pkl', 'big_driving_warp_1928x1208_tinygrad.pkl')
+  names = ('big_driving_tinygrad.safetensors', 'big_driving_warp_1344x760_tinygrad.safetensors', 'big_driving_warp_1928x1208_tinygrad.safetensors')
   monkeypatch.setattr(helpers, 'MODELS_DIR', tmp_path)
   for pointer_file in (*names, None):
     for name in names:
@@ -100,6 +100,6 @@ def test_chestnut_compiled_refuses_placeholders(tmp_path, monkeypatch):
 
 
 def test_chestnut_compiled_false_on_this_checkout():
-  big = helpers.modeld_pkl_path(chestnut=True)
+  big = helpers.model_path('driving', chestnut=True)
   if helpers.is_lfs_pointer(big):
     assert not helpers.chestnut_compiled()
