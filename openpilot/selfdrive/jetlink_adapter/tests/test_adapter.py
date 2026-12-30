@@ -88,7 +88,10 @@ def test_conformance():
   assert a.keys.charge_phone == 'JetlinkChargePhone'  # KEYS match zoompilot; no UI toggle
   assert a.keys.select == 'ModelManager_DownloadRef'
   assert a.IN_CONTROL_SERVICES == ('carState', 'carControl', 'selfdriveState')
-  assert a.warp_path(1344, 760, 512, 256) == ROOT / 'openpilot/selfdrive/modeld/models/driving_warp_1344x760_tinygrad.pkl'
+  models = ROOT / 'openpilot/selfdrive/modeld/models'
+  saved = models / 'driving_warp_1344x760_tinygrad.safetensors'
+  pickled = models / 'driving_warp_1344x760_tinygrad.pkl'
+  assert a.warp_path(1344, 760, 512, 256) == (saved if saved.is_file() else pickled)
 
 
 def test_jetlinks_adapter_check():
@@ -177,3 +180,17 @@ def test_modeld_asks_the_adapter_about_the_cable():
 def test_picker_keys_removed():
   header = (ROOT / 'openpilot/common/params_keys.h').read_text()
   assert '"AcceleratorDevice"' not in header and '"AcceleratorAck"' not in header
+
+
+def test_warp_path_prefers_safetensors(tmp_path):
+  pytest.importorskip('jetlink.openpilot.stock')
+  a = ja.adapter()
+  a.__dict__.update(log=None, basedir=tmp_path)
+  models = tmp_path / 'openpilot/selfdrive/modeld/models'
+  models.mkdir(parents=True)
+  pickled = models / 'driving_warp_1344x760_tinygrad.pkl'
+  pickled.write_bytes(b'x')
+  assert a.warp_path(1344, 760, 512, 256) == pickled
+  saved = models / 'driving_warp_1344x760_tinygrad.safetensors'
+  saved.write_bytes(b'x')
+  assert a.warp_path(1344, 760, 512, 256) == saved

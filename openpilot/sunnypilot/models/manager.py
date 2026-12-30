@@ -22,7 +22,7 @@ from openpilot.sunnypilot.models.model_name import bundled_big_model_name
 from openpilot.sunnypilot.models.fetcher_zp import ModelFetcherZP
 from openpilot.sunnypilot.models.helpers import (ACTIVE_BUNDLE_KEYS, _bundle_is_valid_locally, _verify_file, get_active_bundle, get_selected_bundle,
                                                   resolve_bundle_by_ref, validate_active_bundles, verify_file)
-from openpilot.selfdrive.modeld.helpers import chestnut_compiled, modeld_pkl_path
+from openpilot.selfdrive.modeld.helpers import chestnut_compiled, model_path
 
 # (connect, read) seconds. read is per-request inactivity, not a total cap
 DOWNLOAD_TIMEOUT = (30, 30)
@@ -153,7 +153,7 @@ class ModelManagerSP:
     for name in CHESTNUT_ALERTS:
       self._set_chestnut_alert(name, False)
     # a manager killed mid-download can leave a stale part that the pull never reaches
-    _bundled_part(modeld_pkl_path(chestnut=True)).unlink(missing_ok=True)
+    _bundled_part(model_path('driving', chestnut=True)).unlink(missing_ok=True)
 
   @property
   def chestnut_owner(self) -> bool:
@@ -420,7 +420,7 @@ class ModelManagerSP:
     if self._bundled_pull_started:
       return
     self._bundled_pull_started = True
-    path = modeld_pkl_path(chestnut=True)
+    path = model_path('driving', chestnut=True)
     if not is_lfs_pointer(path):
       return
     self._set_chestnut_alert("Offroad_ChestnutModelDownloading", True)
@@ -442,7 +442,7 @@ class ModelManagerSP:
 
   def _fetch_bundled_big_model(self) -> None:
     # the pointer's oid is the sha256; pieces land in a fixed temp file beside the model, renamed only when it matches
-    path = modeld_pkl_path(chestnut=True)
+    path = model_path('driving', chestnut=True)
     part = _bundled_part(path)
     bundle = custom.ModelManagerSP.ModelBundle.new_message()
     bundle.internalName = f"{bundled_big_model_name()} (default)"

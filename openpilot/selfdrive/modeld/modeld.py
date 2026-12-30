@@ -17,7 +17,6 @@ from tinygrad.uop.ops import UOp
 if TYPE_CHECKING:
   from tinygrad.runtime.ops_amd import AMDDevice
 import math
-import pickle
 import threading
 import time
 import numpy as np

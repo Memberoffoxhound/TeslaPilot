@@ -46,13 +46,13 @@ def test_script_names_the_newest_model():
 
 
 def test_committed_name_matches_the_bundled_model():
-  assert model_name.bundled_big_model_name() == 'Springbock'
+  assert model_name.bundled_big_model_name() == 'Impala'
 
 
 def test_default_label_by_hardware():
   from types import SimpleNamespace
   from openpilot.selfdrive import jetlink_adapter
-  assert jetlink_adapter.default_big_model(True, None) == 'Springbock'
+  assert jetlink_adapter.default_big_model(True, None) == 'Impala'
   assert jetlink_adapter.default_big_model(False, SimpleNamespace(default_model='Jetlink Pick')) == 'Jetlink Pick'
   assert jetlink_adapter.default_big_model(False, None) == 'Light Speed 2'
 
@@ -64,6 +64,6 @@ def test_label_counts_a_chestnut_seen_before():
   params.get_bool = lambda key: key == 'ChestnutSeen' and params.seen
   ui = SimpleNamespace(chestnut_present=False, jetlink=None, params=params)
   with mock.patch.object(model_info, 'ui_state', ui):
-    assert model_info.default_model_name() == 'Springbock (default)'
+    assert model_info.default_model_name() == 'Impala (default)'
     params.seen = False
     assert model_info.default_model_name() == 'Light Speed 2 (default)'

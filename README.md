@@ -8,7 +8,7 @@ This is a one-person project. There's no support, and you install it at your own
 
 The fork reports version **1.1** and is synced with comma openpilot master (`47e995718`). It needs **AGNOS 21**, the same OS comma's master uses, and installs it on the first boot if your comma needs it.
 
-## What openpilot 1.0 brings
+## What openpilot 1.0 brought
 
 The headline of 1.0 is **Autospeed**. On cars where openpilot controls gas and brake, it now picks the speed to drive from the scene. It stops at red lights and goes on green, slows down for curves, and adjusts to the traffic around you. This used to be Experimental mode. It's now out of beta and always on, and your set speed works as a maximum that openpilot won't go over.
 

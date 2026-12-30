@@ -8,10 +8,6 @@ Version 1.1 (2026-12-29)
 * Updated Jetlink submodule to v0.12.0 (zoompilot/jetlink@d9391c45e) with safetensors warp support, Jetson Quiet Mode, and Wi-Fi link fix
 * Added Tesla EPS firmware updates (commaai/opendbc#4214, #4215)
 
-Version 1.0.1 (2026-XX-XX)
-==========================
-* New Impala driving model
-
 Version 1.0 (2026-12-15)
 ========================
 * Autospeed

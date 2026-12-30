@@ -795,10 +795,10 @@ class TestBundledFetch(ManagerDownloadTestBase):
     self.addCleanup(shutil.rmtree, self.dir)
     self.data = WHOLE_BODY
     self.oid = sha256(self.data)
-    self.model = self.dir / 'big_driving_tinygrad.pkl'
+    self.model = self.dir / 'big_driving_tinygrad.safetensors'
     self.pointer = self.make_pointer(self.oid)
     self.model.write_bytes(self.pointer)
-    self.enterContext(mock.patch.object(manager_module, 'modeld_pkl_path', return_value=self.model))
+    self.enterContext(mock.patch.object(manager_module, 'model_path', return_value=self.model))
     self.enterContext(mock.patch.object(manager_module, 'LFS_BUCKET_URL', self.base_url + '/'))
     self.manager.params.get.side_effect = lambda key, *a, **k: None  # no download ref, as when the bundled pull runs
     self.manager._chestnut_alerts = dict.fromkeys(manager_module.CHESTNUT_ALERTS)
@@ -814,7 +814,7 @@ class TestBundledFetch(ManagerDownloadTestBase):
     self.manager._fetch_bundled_big_model()
     assert self.model.read_bytes() == self.data
     assert self.get.call_args.args[0].endswith(self.oid)
-    assert self.leftovers() == ['big_driving_tinygrad.pkl']
+    assert self.leftovers() == ['big_driving_tinygrad.safetensors']
     assert self.manager._chestnut_alerts["Offroad_ChestnutModelDownloading"] is False
 
   def test_the_download_is_in_pieces_with_retries(self):
@@ -828,13 +828,13 @@ class TestBundledFetch(ManagerDownloadTestBase):
     self.model.write_bytes(self.pointer)
     self.manager._fetch_bundled_big_model()
     assert self.model.read_bytes() == self.pointer
-    assert self.leftovers() == ['big_driving_tinygrad.pkl']
+    assert self.leftovers() == ['big_driving_tinygrad.safetensors']
 
   def test_a_same_size_download_with_another_sha_keeps_the_pointer(self):
     self.server.corrupt = True
     self.manager._fetch_bundled_big_model()
     assert self.model.read_bytes() == self.pointer
-    assert self.leftovers() == ['big_driving_tinygrad.pkl']
+    assert self.leftovers() == ['big_driving_tinygrad.safetensors']
 
   def test_a_failed_pull_keeps_the_pointer_and_clears_downloading(self):
     self.manager._chestnut_alerts["Offroad_ChestnutModelDownloading"] = True
@@ -866,10 +866,10 @@ class TestBundledFetch(ManagerDownloadTestBase):
     assert self.manager._chestnut_alerts["Offroad_ChestnutModelDownloading"] is False
 
   def test_a_stale_part_file_does_not_leak_into_the_download(self):
-    (self.dir / '.big_driving_tinygrad.pkl.part').write_bytes(b'x' * 50_000)
+    (self.dir / '.big_driving_tinygrad.safetensors.part').write_bytes(b'x' * 50_000)
     self.pull()
     assert self.model.read_bytes() == self.data
-    assert self.leftovers() == ['big_driving_tinygrad.pkl']
+    assert self.leftovers() == ['big_driving_tinygrad.safetensors']
 
   def test_the_download_thread_is_a_daemon(self):
     self.manager._bundled_pull_started = False
@@ -879,14 +879,14 @@ class TestBundledFetch(ManagerDownloadTestBase):
     thread.return_value.start.assert_called_once()
 
   def test_a_stale_part_file_is_removed_at_manager_start(self):
-    part = self.dir / '.big_driving_tinygrad.pkl.part'
+    part = self.dir / '.big_driving_tinygrad.safetensors.part'
     part.write_bytes(b'x' * 50_000)
     mocks = [mock.patch.object(manager_module, n) for n in ('Params', 'ModelFetcherZP', 'get_active_bundle', 'set_offroad_alert')]
     mocks += [mock.patch.object(manager_module.messaging, n) for n in ('PubMaster', 'SubMaster')]
     for m in mocks:
       self.enterContext(m)
     ModelManagerSP()
-    assert self.leftovers() == ['big_driving_tinygrad.pkl']
+    assert self.leftovers() == ['big_driving_tinygrad.safetensors']
     assert self.model.read_bytes() == self.pointer
 
   def test_progress_moves_from_downloading_through_verifying_to_cached(self):
@@ -906,7 +906,7 @@ class TestBundledFetch(ManagerDownloadTestBase):
     assert statuses.index(ds.verifying) > 0
     assert all(s in (ds.downloading, ds.verifying, ds.cached) for s in statuses)
     assert seen[-1][2] == 100
-    assert {x[0] for x in seen} == {'Springbock (default)'}
+    assert {x[0] for x in seen} == {'Impala (default)'}
     downloading = [x for x in seen if x[1] == ds.downloading]
     assert all(x[2] <= 99 for x in downloading)
     assert self.model.read_bytes() == self.data
@@ -955,7 +955,7 @@ class TestBundledFetch(ManagerDownloadTestBase):
       published.append(None if b is None else (b.internalName, b.status))
     self.pm.send.side_effect = record
     self.manager._fetch_bundled_big_model()
-    assert ('Springbock (default)', ds.cached) in published
+    assert ('Impala (default)', ds.cached) in published
     assert published[-1] is None
     assert self.manager.selected_bundle is None
     assert self.model.read_bytes() == self.data
@@ -969,7 +969,7 @@ class TestBundledFetch(ManagerDownloadTestBase):
     self.pm.send.side_effect = record
     self.server.corrupt = True
     self.manager._fetch_bundled_big_model()
-    assert ('Springbock (default)', ds.failed) in published
+    assert ('Impala (default)', ds.failed) in published
     assert published[-1] is None
     assert self.manager.selected_bundle is None
     assert self.model.read_bytes() == self.pointer
@@ -995,7 +995,7 @@ class TestBundledFetch(ManagerDownloadTestBase):
     self.manager._fetch_bundled_big_model()
     assert time.monotonic() - start < 3
     assert self.model.read_bytes() == self.pointer
-    assert self.leftovers() == ['big_driving_tinygrad.pkl']
+    assert self.leftovers() == ['big_driving_tinygrad.safetensors']
     assert self.manager.selected_bundle is None
     assert self.manager._chestnut_alerts["Offroad_ChestnutModelDownloading"] is False
 
@@ -1033,7 +1033,7 @@ class TestBundledFetch(ManagerDownloadTestBase):
       self.manager._fetch_bundled_big_model()
     part = Path(prepare.call_args.args[0])
     assert part.parent == self.model.parent
-    assert part.name == '.big_driving_tinygrad.pkl.part'
+    assert part.name == '.big_driving_tinygrad.safetensors.part'
 
   def test_a_pointer_with_a_bad_oid_is_not_fetched(self):
     for oid in ('../../etc/passwd', 'A' * 64, 'a' * 63):
@@ -1054,7 +1054,7 @@ class TestBundledFetch(ManagerDownloadTestBase):
     with mock.patch.object(manager_module, '_fetch_piece', side_effect=full):
       self.manager._fetch_bundled_big_model()
     assert self.model.read_bytes() == self.pointer
-    assert self.leftovers() == ['big_driving_tinygrad.pkl']
+    assert self.leftovers() == ['big_driving_tinygrad.safetensors']
     assert self.manager._chestnut_alerts["Offroad_ChestnutModelDownloading"] is False
 
   def test_a_slow_server_hits_the_deadline_and_cancels_the_pieces(self):
@@ -1070,7 +1070,7 @@ class TestBundledFetch(ManagerDownloadTestBase):
     assert cancels
     assert all(c.is_set() for c in cancels)
     assert self.model.read_bytes() == self.pointer
-    assert self.leftovers() == ['big_driving_tinygrad.pkl']
+    assert self.leftovers() == ['big_driving_tinygrad.safetensors']
     assert self.manager._chestnut_alerts["Offroad_ChestnutModelDownloading"] is False
 
   def test_the_fetch_leaves_git_alone(self):

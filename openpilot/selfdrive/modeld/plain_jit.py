@@ -313,6 +313,8 @@ class PlainJit(_Jit):
     import numpy as np
     import tinygrad.engine.jit as jit
     from tinygrad import Tensor
+    if not hasattr(jit, "CapturedJit"):
+      raise RuntimeError("SPTGPLN1 models need the plain_jit tinygrad update")
     from tinygrad.codegen.compile import compile_linear
     from tinygrad.device import Buffer
     from tinygrad.dtype import dtypes

@@ -21,7 +21,8 @@ def model_name(subjects: list[str]) -> str | None:
 
 
 def main() -> None:
-  subjects = subprocess.run(['git', 'log', '--format=%s', '--', BIG_MODEL, BIG_MODEL.replace('.safetensors', '.pkl')], cwd=ROOT, check=True, capture_output=True, text=True).stdout.splitlines()
+  paths = [BIG_MODEL, BIG_MODEL.replace('.safetensors', '.pkl')]
+  subjects = subprocess.run(['git', 'log', '--format=%s', '--', *paths], cwd=ROOT, check=True, capture_output=True, text=True).stdout.splitlines()
   pointer = subprocess.run(['git', 'show', f'HEAD:{BIG_MODEL}'], cwd=ROOT, check=True, capture_output=True).stdout
   oid = re.search(rb'oid sha256:([0-9a-f]{64})', pointer)
   name = model_name(subjects)
