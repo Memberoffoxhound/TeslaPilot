@@ -1,3 +1,13 @@
+Version 1.1 (2026-12-29)
+========================
+* Synced with commaai/openpilot master (47e995718)
+  * Impala driving model (commaai/openpilot#39613)
+  * Upstream tinygrad with safetensors model artifacts (commaai/openpilot#39746, #39803)
+  * AGNOS 21 (commaai/openpilot#39739)
+  * fastcapnp replacing pycapnp (commaai/openpilot#39813)
+* Updated Jetlink submodule to v0.12.0 (zoompilot/jetlink@d9391c45e) with safetensors warp support, Jetson Quiet Mode, and Wi-Fi link fix
+* Added Tesla EPS firmware updates (commaai/opendbc#4214, #4215)
+
 Version 1.0.1 (2026-XX-XX)
 ==========================
 * New Impala driving model

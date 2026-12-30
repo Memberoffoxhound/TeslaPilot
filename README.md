@@ -6,13 +6,13 @@ This is a one-person project. There's no support, and you install it at your own
 
 ## Version
 
-The fork reports version **1.0** and is synced with comma openpilot **1.0** (`5df3948e3`). It needs **AGNOS 20.8**, the same OS comma's 1.0 uses, and installs it on the first boot if your comma needs it.
+The fork reports version **1.1** and is synced with comma openpilot master (`47e995718`). It needs **AGNOS 21**, the same OS comma's master uses, and installs it on the first boot if your comma needs it.
 
 ## What openpilot 1.0 brings
 
 The headline of 1.0 is **Autospeed**. On cars where openpilot controls gas and brake, it now picks the speed to drive from the scene. It stops at red lights and goes on green, slows down for curves, and adjusts to the traffic around you. This used to be Experimental mode. It's now out of beta and always on, and your set speed works as a maximum that openpilot won't go over.
 
-The driving personalities were retuned so that relaxed, standard and aggressive feel more distinct. Sleep detection is always on. The comma four UI got a round of polish, including lighter onroad shadows, a retuned driver face indicator, and a fix so the comma stays on Home after a quick ignition cycle. The small driving model is now the Scarab model, and the big model is Springbock.
+The driving personalities were retuned so that relaxed, standard and aggressive feel more distinct. Sleep detection is always on. The comma four UI got a round of polish, including lighter onroad shadows, a retuned driver face indicator, and a fix so the comma stays on Home after a quick ignition cycle. The small driving model is now the Scarab model, and the big model is Impala.
 
 ## Every TeslaPilot feature is kept
 
