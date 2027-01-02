@@ -125,6 +125,7 @@ class DriveRecorder:
     self._mode_time = [0.0] * len(Mode)
     self._samples: list[tuple[float, float, int]] = [(0.0, 0.0, int(Mode.YOU))]
     self._fixes: list[tuple[float, float, float]] = []
+    self._gps_spacing = 1.0
     self._rejected = 0
 
   def add_gps(self, lat: float, lon: float, accuracy: float) -> None:
@@ -143,11 +144,13 @@ class DriveRecorder:
         if self._rejected < GPS_MAX_REJECTED:
           return
         self._fixes.clear()
+        self._gps_spacing = 1.0
     self._rejected = 0
-    if self._fixes and self.m - self._fixes[-1][0] < 1.0:
+    if self._fixes and self.m - self._fixes[-1][0] < self._gps_spacing:
       return
     if len(self._fixes) >= 4000:
       self._fixes = self._fixes[::2]
+      self._gps_spacing = max(self._gps_spacing * 2.0, (self._fixes[-1][0] - self._fixes[0][0]) / 2000.0)
     self._fixes.append((self.m, lat, lon))
 
   def update(self, started: bool, now: float, wall: float, v_ego: float, enabled: bool,

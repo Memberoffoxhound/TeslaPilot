@@ -419,10 +419,24 @@ def test_gps_parked_dedup_and_bounded_storage():
     if i == 0:
       assert rec._fixes[0] == first
 
-  assert thinned == 3
+  assert thinned == 2
   assert rec._fixes[0] == first
-  assert rec._fixes[-1][0] == 9999 * 2
+  assert rec._fixes[-1][0] >= 9990 * 2
   assert np.all(np.diff([f[0] for f in rec._fixes]) > 0)
+
+
+def test_long_drive_adaptive_gps_spacing_keeps_route():
+  rec = rc.DriveRecorder()
+  wall = 1_700_000_000.0
+  for i in range(36000):
+    t = i * 0.1
+    rec.update(True, t, wall + t, 25.0, True, mode=Mode.ENGAGED)
+    rec.add_gps(38.6 + rec.m / 111000.0, -90.2, 5.0)
+  assert len(rec._fixes) <= 4000
+  post = rec.build_post_drive()
+  assert post is not None and post.route is not None
+  gaps = np.diff([f[0] for f in rec._fixes])
+  assert float(gaps.max()) / rec.m < 0.01
 
 
 @pytest.mark.parametrize("bad", [float("nan"), float("inf"), float("-inf")])
