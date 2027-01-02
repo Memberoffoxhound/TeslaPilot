@@ -9,6 +9,7 @@ def test_ui_hooks_present():
   assert "tripstats.tick(ui_state)" in main
   assert "PostDriveMici(" in main
   assert "DriveSummaryCard" not in main
+  assert "_summary" not in (UI / "mici/onroad/augmented_road_view.py").read_text()
   assert "draw_trip_row(" in (UI / "mici/layouts/home.py").read_text()
 
 
