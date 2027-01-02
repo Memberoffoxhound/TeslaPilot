@@ -13,7 +13,6 @@ from openpilot.selfdrive.ui.tripstats.post_drive.model import Drive, Mode, Week,
 from openpilot.selfdrive.ui.tripstats.recorder import MOVING_V, DriveRecorder
 
 PARAM_ENABLED = "DriveSummary"
-SHOW_S = 20.0
 SAVE_S = 30.0
 ZONE_S = 10.0
 LOOKUP_S = (10.0, 300.0)

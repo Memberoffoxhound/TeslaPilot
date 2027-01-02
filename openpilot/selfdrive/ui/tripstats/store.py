@@ -97,7 +97,7 @@ def add_drive(data: dict, drive: dict) -> dict:
   modes = {d: v for d, v in (data.get("modes") or {}).items() if d > cut}
   dm = _drive_modes(drive)
   dur = max(0.0, float(drive.get("dur") or 0.0))
-  prev = modes.get(k, [0.0, 0.0, 0.0, 0.0, 0.0, 0.0])
+  prev = modes.get(k) or ([max(0.0, m0 - e0), max(0.0, e0), 0.0, 0.0, 1 if m0 > 0 else 0, 0.0] if m0 > 0 else [0.0] * 6)
   modes[k] = [round(prev[0] + dm[0], 1), round(prev[1] + dm[1], 1), round(prev[2] + dm[2], 1),
               round(prev[3] + dm[3], 1), int(prev[4]) + (1 if m > 0 else 0), round(prev[5] + dur, 1)]
   return {**data, "days": days, "modes": modes,

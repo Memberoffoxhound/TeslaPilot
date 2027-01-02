@@ -42,6 +42,8 @@ def find_takeovers(s: np.ndarray, mode: np.ndarray) -> np.ndarray:
 def build_route(s: np.ndarray, fix_s: np.ndarray, lat: np.ndarray, lon: np.ndarray) -> tuple[np.ndarray, int] | None:
   if len(fix_s) < ROUTE_MIN_FIXES or len(s) == 0 or s[-1] <= 0:
     return None
+  if not (np.isfinite(lat).all() and np.isfinite(lon).all()):
+    return None
   fix_s, first = np.unique(fix_s, return_index=True)
   if len(fix_s) < ROUTE_MIN_FIXES:
     return None

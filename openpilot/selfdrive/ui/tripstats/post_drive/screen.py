@@ -32,7 +32,7 @@ def text(weight: FontWeight, string: str, x: float, baseline: float, size: int, 
 
 
 def fit(weight: FontWeight, string: str, size: int, width: float) -> int:
-  return min(size, int(size * width / max(measure_text_cached(gui_app.font(weight), string, size).x, 1)))
+  return max(1, min(size, int(size * width / max(measure_text_cached(gui_app.font(weight), string, size).x, 1))))
 
 
 def distance_text(meters: float) -> tuple[str, str]:

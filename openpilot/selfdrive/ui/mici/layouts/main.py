@@ -105,10 +105,6 @@ class MiciMainLayout(Scroller):
     layout_x = int(layout.rect.x)
     self._scroller.scroll_to(layout_x, smooth=True)
 
-  def _update_state(self):
-    super()._update_state()
-    tripstats.tick(ui_state)
-
   def _render(self, _):
     if not self._setup:
       self._setup = True
@@ -124,6 +120,7 @@ class MiciMainLayout(Scroller):
       tripstats.mark_shown(ui_state.params, summary if last else None)
 
   def _handle_transitions(self):
+    tripstats.tick(ui_state)
     # greet when getting in the car after it's been off for a while
     if ui_state.ignition != self._prev_ignition:
       self._prev_ignition = ui_state.ignition

@@ -144,6 +144,10 @@ class DriveRecorder:
           return
         self._fixes.clear()
     self._rejected = 0
+    if self._fixes and self.m - self._fixes[-1][0] < 1.0:
+      return
+    if len(self._fixes) >= 4000:
+      self._fixes = self._fixes[::2]
     self._fixes.append((self.m, lat, lon))
 
   def update(self, started: bool, now: float, wall: float, v_ego: float, enabled: bool,

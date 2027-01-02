@@ -1,10 +1,12 @@
 # Post-drive summary unit tests: modes, takeovers, store migration, GPS fallback, pager, screen, and Home trip stats.
 from __future__ import annotations
 
+import ast
 import importlib
 import sys
 import types
 from datetime import UTC, date, datetime, timedelta
+from pathlib import Path
 from zoneinfo import ZoneInfo
 
 import numpy as np
@@ -351,3 +353,94 @@ def test_post_drive_screen_lifecycle_and_dismissal(monkeypatch):
   assert pushed == [widget] and widget._pager.pages == 3
   assert widget.show(d, None, open_screen=True)
   assert widget._pager.pages == 2
+
+def test_store_same_day_upgrade_keeps_previous_miles():
+  params = MemParams()
+  params.put(store.PARAM, {
+    "v": 2,
+    "days": {"2026-12-31": [5000.0, 3000.0]},
+    "life": [5000.0, 3000.0],
+    "record_m": 2000.0,
+    "streak_max": 1,
+    "open": [],
+  })
+  tz = ZoneInfo("America/Chicago")
+  at = datetime(2026, 12, 31, 18, 0, tzinfo=UTC)
+  data = store.load(params)
+  drive = store.stamp({"id": "d2", "start": at.timestamp() - 300, "dur": 300.0, "m": 4000.0, "e": 1000.0,
+                       "best_m": 1000.0, "modes": [1000.0, 1000.0, 1500.0, 500.0], "tl": "em", "shown": False},
+                      at.timestamp(), tz)
+
+  live_view = store.view(data, [drive], at=at, tz=tz, first=6)
+  idx = live_view["today_i"]
+  assert sum(live_view["week_modes"][idx]) == pytest.approx(live_view["today_m"])
+  assert live_view["today_m"] == pytest.approx(9000.0)
+
+  data = store.add_drive(data, drive)
+  data = store.add_drive(data, {**drive, "id": "d3"})
+  store.save(params, data)
+  v = store.view(store.load(params), at=at, tz=tz, first=6)
+  idx = v["today_i"]
+  assert sum(v["week_modes"][idx]) == pytest.approx(v["today_m"])
+  assert v["today_m"] == pytest.approx(13000.0)
+  assert v["week_modes"][idx] == pytest.approx([4000.0, 5000.0, 3000.0, 1000.0])
+  assert v["week_drives"] == 3
+  assert v["life_m"] == pytest.approx(13000.0)
+
+
+def test_gps_parked_dedup_and_bounded_storage():
+  rec = rc.DriveRecorder()
+  wall = 1_760_000_000.0
+  rec.update(True, 0.0, wall, 0.0, False)
+  for _ in range(1000):
+    rec.add_gps(38.6, -90.2, 5.0)
+  assert len(rec._fixes) == 1
+
+  rec.update(True, 0.5, wall + 0.5, 1.0, False)
+  rec.add_gps(38.6 + rec.m / 111000.0, -90.2, 5.0)
+  assert len(rec._fixes) == 1
+  rec.update(True, 1.0, wall + 1.0, 1.0, False)
+  rec.add_gps(38.6 + rec.m / 111000.0, -90.2, 5.0)
+  assert len(rec._fixes) == 2
+
+  rec.m = 0.0
+  rec._fixes.clear()
+  first = (0.0, 38.6, -90.2)
+  thinned = 0
+  for i in range(10000):
+    rec.m = float(i * 2)
+    before = len(rec._fixes)
+    rec.add_gps(38.6 + rec.m / 111000.0, -90.2, 5.0)
+    assert len(rec._fixes) <= 4000
+    if len(rec._fixes) < before:
+      thinned += 1
+      assert len(rec._fixes) == 2001
+      assert rec._fixes[-1][0] == rec.m
+    if i == 0:
+      assert rec._fixes[0] == first
+
+  assert thinned == 3
+  assert rec._fixes[0] == first
+  assert rec._fixes[-1][0] == 9999 * 2
+  assert np.all(np.diff([f[0] for f in rec._fixes]) > 0)
+
+
+@pytest.mark.parametrize("bad", [float("nan"), float("inf"), float("-inf")])
+@pytest.mark.parametrize("field", ["lat", "lon"])
+def test_build_route_rejects_nonfinite_coordinates(bad, field):
+  s = np.linspace(0.0, 600.0, 61)
+  lat = 38.6 + s / 111000.0
+  lon = np.full_like(s, -90.2)
+  assert build_route(s, s, lat, lon) is not None
+  (lat if field == "lat" else lon)[30] = bad
+  assert build_route(s, s, lat, lon) is None
+
+
+def test_main_layout_ticks_tripstats_once_per_transition():
+  src = (Path(__file__).resolve().parents[2] / "mici/layouts/main.py").read_text()
+  tree = ast.parse(src)
+  cls = next(n for n in tree.body if isinstance(n, ast.ClassDef) and n.name == "MiciMainLayout")
+  calls = [n for n in ast.walk(cls) if isinstance(n, ast.Call) and ast.unparse(n) == "tripstats.tick(ui_state)"]
+  assert len(calls) == 1
+  transitions = next(n for n in cls.body if isinstance(n, ast.FunctionDef) and n.name == "_handle_transitions")
+  assert ast.unparse(transitions.body[0]) == "tripstats.tick(ui_state)"

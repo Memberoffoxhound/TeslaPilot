@@ -217,7 +217,7 @@ class Skyline:
     h = np.where(passed, np.maximum(self._height * height * grow, 4 * scale), 3 * scale)
     bars(x, base - h, w, h, np.where(passed[:, None], self._rgb, 32))
 
-    line(np.array([[0.0, road_y + 2 * scale], [x0 + x1, road_y + 2 * scale]]), max(2 * scale, 2.0), np.array([[74, 74, 74]]))
+    line(np.array([[x0 - 16, road_y + 2 * scale], [x1 + 16, road_y + 2 * scale]]), max(2 * scale, 2.0), np.array([[74, 74, 74]]))
     shown = []
     for i in self._takeovers[passed[self._takeovers]]:
       cx = x[i] + w / 2
