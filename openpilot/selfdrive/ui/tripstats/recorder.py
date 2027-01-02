@@ -1,13 +1,22 @@
-# One drive, recorded frame by frame: distance, engaged distance, best stretch, a status timeline.
-# Pure: no openpilot imports. Constant memory: N_BUCKETS time buckets that merge pairwise (bucket
-# length doubles) as the drive grows. Engaged % is by distance.
+# One drive, recorded frame by frame: distance, engaged distance, best stretch, 4-mode samples, RAM-only GPS.
+# Pure: no openpilot imports. Constant memory for timeline; 1 Hz samples and GPS fixes stay in RAM only.
 # Colors and priorities are comma connect's route timeline (src/components/Timeline/index.jsx, theme.js).
 from __future__ import annotations
+
+import math
+
+import numpy as np
+
+from openpilot.selfdrive.ui.tripstats.post_drive.model import Drive, Mode, build_route
 
 N_BUCKETS = 160
 BUCKET_S0 = 2.0              # first bucket length; doubles as the drive grows
 MERGE_S = 3.0                # offroad shorter than this (onroad cycles) continues the same drive
 MOVING_V = 0.15              # m/s: slower counts as stopped
+SAMPLE_S = 1.0               # s between post-drive samples
+GPS_MAX_ERROR = 50.0         # m
+GPS_JUMP = 100.0             # m beyond distance driven before rejecting a fix
+GPS_MAX_REJECTED = 5         # consecutive jumps reset earlier fixes
 
 MANUAL, ENGAGED, OVERRIDE, PROMPT, CRITICAL, FLAG = range(6)
 CODES = "meopcf"                 # stored per bucket; an unknown code (old "s", stopped) reads as MANUAL
@@ -27,15 +36,9 @@ _OVERRIDE_STATES = ("preEnabled", "overriding")
 
 
 class Layers:
-  # connect's event layers. Each engage / overriding / alert event is a div over the blue background, in
-  # start order, so the one that started last is on top; a bookmark (zIndex 1) is above them all. Ties
-  # (same frame) keep parseEvents' push order, engage, alert, overriding, so overriding is on top.
-  # Event spans follow connect's parseEvents (src/actions/cached.js): engage while enabled, overriding while
-  # the state (overriding or preEnabled) holds, an alert while its alertStatus holds, a bookmark for 1 s.
-
   def __init__(self) -> None:
-    self._since: dict[int, tuple[float, str]] = {}   # layer -> (start time, key); a new key is a new event
-    self._bookmark: float | None = None              # start of the last "Bookmark Saved" alert
+    self._since: dict[int, tuple[float, str]] = {}
+    self._bookmark: float | None = None
     self._in_bookmark = False
 
   def status(self, t: float, enabled: bool, state: str, alert_status: str, alert_type: str = "") -> int:
@@ -47,7 +50,7 @@ class Layers:
         self._since.pop(layer, None)
       elif layer not in self._since or self._since[layer][1] != key:
         self._since[layer] = (t, key)
-    bookmark = alert_type.startswith("userBookmark")    # "Bookmark Saved" (userBookmark / userBookmarkNotPaired)
+    bookmark = alert_type.startswith("userBookmark")
     if bookmark and not self._in_bookmark:
       self._bookmark = t
     self._in_bookmark = bookmark
@@ -89,7 +92,6 @@ class Timeline:
 
   @staticmethod
   def dominant(b: list[float]) -> int:
-    # Any bookmark or alert time shows (connect draws them at least 1 px); else the longest state.
     for st in (FLAG, CRITICAL, PROMPT):
       if b[st] > 0:
         return st
@@ -109,6 +111,7 @@ class DriveRecorder:
     self.m = self.e = 0.0
     self.dur = 0.0
     self.cur_m = self.best_m = 0.0
+    self.mode_m = [0.0] * len(Mode)
     self.timeline = Timeline()
     self.layers = Layers()
     self.drive_id = ""
@@ -116,14 +119,36 @@ class DriveRecorder:
     self._t: float | None = None
     self._off_since: float | None = None
     self._off_wall = 0.0
-    self.last_v = 0.0               # vEgo on the last onroad frame: a trip ends stopped
-    self.shown = False              # its card was up
+    self.last_v = 0.0
+    self.shown = False
+    self._sampled_at = 0.0
+    self._mode_time = [0.0] * len(Mode)
+    self._samples: list[tuple[float, float, int]] = [(0.0, 0.0, int(Mode.YOU))]
+    self._fixes: list[tuple[float, float, float]] = []
+    self._rejected = 0
+
+  def add_gps(self, lat: float, lon: float, accuracy: float) -> None:
+    # RAM-only GPS fix for the 3D ribbon; never persisted to disk.
+    if not self.active:
+      return
+    if not (0.0 <= accuracy <= GPS_MAX_ERROR and abs(lat) <= 90.0 and abs(lon) <= 180.0 and (lat, lon) != (0.0, 0.0)):
+      return
+    if self._fixes:
+      last_s, last_lat, last_lon = self._fixes[-1]
+      dlat = math.radians(lat - last_lat)
+      dlon = math.radians((lon - last_lon + 180.0) % 360.0 - 180.0) * math.cos(math.radians(lat))
+      away = math.hypot(dlat, dlon) * 6371000.0
+      if away > (self.m - last_s) * 1.2 + GPS_JUMP:
+        self._rejected += 1
+        if self._rejected < GPS_MAX_REJECTED:
+          return
+        self._fixes.clear()
+    self._rejected = 0
+    self._fixes.append((self.m, lat, lon))
 
   def update(self, started: bool, now: float, wall: float, v_ego: float, enabled: bool,
              state: str = "", alert_status: str = "normal", alert_type: str = "",
-             drive_id: str = "") -> dict | None:
-    # Feed one frame. Returns the finished drive once offroad has lasted MERGE_S; shorter gaps
-    # (an onroad cycle is ~1 s) continue the same drive.
+             drive_id: str = "", mode: int | None = None) -> dict | None:
     if started:
       if not self.active:
         self._reset()
@@ -131,16 +156,18 @@ class DriveRecorder:
         self.start_wall = wall
         self.drive_id = drive_id or f"t{int(wall)}"
       elif self._off_since is not None:
-        self._off_since = None        # back within MERGE_S: same drive, the gap itself doesn't count
+        self._off_since = None
         self._t = now
       elif drive_id and self.drive_id.startswith("t"):
-        self.drive_id = drive_id    # CurrentRoute shows up a moment after onroad
+        self.drive_id = drive_id
       dt = 0.0 if self._t is None else min(1.0, max(0.0, now - self._t))
       self._t = now
       self.last_v = v_ego
+      m_idx = int(Mode.ENGAGED if enabled else Mode.YOU) if mode is None else int(mode)
       d = v_ego * dt if v_ego > MOVING_V else 0.0
       self.m += d
       self.dur += dt
+      self.mode_m[m_idx] += d
       if enabled:
         self.e += d
         self.cur_m += d
@@ -148,7 +175,12 @@ class DriveRecorder:
       else:
         self.cur_m = 0.0
       if dt > 0:
+        self._mode_time[m_idx] += dt
         self.timeline.add(self.layers.status(self.dur, enabled, state, alert_status, alert_type), dt)
+        if self.dur - self._sampled_at >= SAMPLE_S:
+          self._sampled_at = self.dur
+          self._samples.append((self.dur, self.m, self._mode_time.index(max(self._mode_time))))
+          self._mode_time = [0.0] * len(Mode)
       return None
     if self.active:
       if self._off_since is None:
@@ -159,9 +191,30 @@ class DriveRecorder:
         return self.summary(self._off_wall)
     return None
 
+  def build_post_drive(self) -> Drive | None:
+    samples = list(self._samples)
+    if self.dur > self._sampled_at:
+      samples.append((self.dur, self.m, self._mode_time.index(max(self._mode_time))))
+    if len(samples) < 2 or self.m <= 0:
+      return None
+    data = np.array(samples, dtype=float)
+    moved = np.flatnonzero(np.diff(data[:, 1]) > 0)
+    if len(moved) == 0:
+      return None
+    data = data[moved[0]:moved[-1] + 2]
+    t = data[:, 0] - data[0, 0]
+    s = data[:, 1]
+    mode = data[:, 2].astype(int)
+    if len(mode) > 1:
+      mode[0] = mode[1]
+    fixes = np.array(self._fixes, dtype=float).reshape(-1, 3)
+    route = build_route(s, fixes[:, 0], fixes[:, 1], fixes[:, 2]) if len(fixes) else None
+    return Drive(t, s, mode, *(route or (None, 0)))
+
   def summary(self, end_wall: float) -> dict:
     return {
       "id": self.drive_id, "start": self.start_wall, "end": end_wall, "dur": round(self.dur, 1),
       "m": round(self.m, 1), "e": round(self.e, 1), "best_m": round(self.best_m, 1),
-      "tl": self.timeline.codes(), "shown": self.shown
+      "modes": [round(x, 1) for x in self.mode_m],
+      "tl": self.timeline.codes(), "shown": self.shown,
     }
