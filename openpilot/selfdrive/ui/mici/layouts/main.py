@@ -12,13 +12,14 @@ from openpilot.selfdrive.ui.body.layouts.onroad import BodyLayout
 from openpilot.system.ui.widgets import Widget
 from openpilot.system.ui.widgets.scroller import Scroller
 from openpilot.selfdrive.ui import tripstats
-from openpilot.selfdrive.ui.mici.widgets.drive_summary_card import DriveSummaryCard
+from openpilot.selfdrive.ui.tripstats.post_drive.screen import PostDriveMici
 from openpilot.system.ui.lib.application import gui_app
 
 
 GearShifter = car.CarState.GearShifter
 
 ONROAD_DELAY = 2.5  # seconds
+PARK_DELAY = 1.0  # seconds stopped in Park before showing post-drive summary
 LAST_TRIP_DELAY = 1.0  # seconds
 GREET_IGNITION_OFF_TIME = 60 * 60  # greet again when the car turns on after being off this long
 
@@ -31,7 +32,8 @@ class MiciMainLayout(Scroller):
 
     self._prev_onroad = False
     self._prev_standstill = False
-    self._prev_parked = False
+    self._parked = False
+    self._park_since: float | None = None
     self._onroad_time_delay: float | None = None
     self._last_trip_at: float | None = None
     self._setup = False
@@ -42,8 +44,8 @@ class MiciMainLayout(Scroller):
     self._home_layout = MiciHomeLayout()
     self._alerts_layout = MiciOffroadAlerts()
     self._settings_layout = SettingsLayout()
-    self._summary = DriveSummaryCard()
-    self._car_onroad_layout = AugmentedRoadView(bookmark_callback=self._on_bookmark_clicked, summary=self._summary)
+    self._post_drive = PostDriveMici(is_parked=lambda: self._parked)
+    self._car_onroad_layout = AugmentedRoadView(bookmark_callback=self._on_bookmark_clicked)
     self._body_onroad_layout = BodyLayout()
 
     # Initialize widget rects
@@ -113,6 +115,14 @@ class MiciMainLayout(Scroller):
       self._last_trip_at = rl.get_time() + LAST_TRIP_DELAY
     super()._render(self._rect)
 
+  def _show_post_drive(self, drive_pair, last: bool = False) -> None:
+    if drive_pair is None or gui_app.get_active_widget() is not self:
+      return
+    post, summary = drive_pair
+    week = tripstats.week_data(ui_state.params, summary if last else None)
+    if self._post_drive.show(post, week, open_screen=True):
+      tripstats.mark_shown(ui_state.params, summary if last else None)
+
   def _handle_transitions(self):
     # greet when getting in the car after it's been off for a while
     if ui_state.ignition != self._prev_ignition:
@@ -126,19 +136,23 @@ class MiciMainLayout(Scroller):
     if gui_app.widget_in_stack(self._onboarding_window):
       return
 
-    # trip summary: up on Park, or on the offroad edge below
-    parked = ui_state.started and ui_state.sm['carState'].gearShifter == GearShifter.park
-    if ui_state.ignition and not parked and (ui_state.started or not self._summary.last):
-      self._summary.clear()
-    elif parked and not self._prev_parked:
-      self._summary.begin()
-    self._prev_parked = parked
+    # post-drive summary after 1 s stopped in Park, never over settings or other overlays
+    cs = ui_state.sm["carState"]
+    self._parked = ui_state.started and cs.gearShifter == GearShifter.park
+    if self._parked and cs.vEgo <= tripstats.MOVING_V:
+      now = time.monotonic()
+      if self._park_since is None:
+        self._park_since = now
+      elif now - self._park_since >= PARK_DELAY:
+        self._show_post_drive(tripstats.due_post_drive(ui_state.params))
+    else:
+      self._park_since = None
 
-    # last trip summary: once, after the UI is up, offroad, if that trip's card never came up
+    # missed trip summary: once after boot offroad if that trip's screen never came up
     if self._last_trip_at is not None and rl.get_time() >= self._last_trip_at:
       self._last_trip_at = None
-      if not ui_state.started and self._summary.drive is None and self._summary.begin(last=True):
-        self._scroll_to(self._onroad_layout)
+      if not ui_state.started:
+        self._show_post_drive(tripstats.missed_post_drive(ui_state.params), last=True)
 
     if ui_state.started != self._prev_onroad:
       self._prev_onroad = ui_state.started
@@ -149,11 +163,8 @@ class MiciMainLayout(Scroller):
         self._onroad_time_delay = rl.get_time()
       else:
         self._onroad_time_delay = None
-        if self._summary.drive is None and not self._summary.begin():
-          self._scroll_to(self._home_layout)
-
-    if self._summary.update(abs(self._onroad_layout.rect.x - self._rect.x) < 1):
-      self._scroll_to(self._home_layout)
+        self._scroll_to(self._home_layout)
+        self._show_post_drive(tripstats.due_post_drive(ui_state.params))
 
     # FIXME: these two pops can interrupt user interacting in the settings
     if self._onroad_time_delay is not None and rl.get_time() - self._onroad_time_delay >= ONROAD_DELAY:
@@ -161,10 +172,9 @@ class MiciMainLayout(Scroller):
       self._onroad_time_delay = None
 
     # When car leaves standstill, pop nav stack and scroll to onroad
-    CS = ui_state.sm["carState"]
-    if not CS.standstill and self._prev_standstill:
+    if not cs.standstill and self._prev_standstill:
       gui_app.pop_widgets_to(self, lambda: self._scroll_to(self._onroad_layout))
-    self._prev_standstill = CS.standstill
+    self._prev_standstill = cs.standstill
 
   def _on_interactive_timeout(self):
     # Don't pop if onboarding

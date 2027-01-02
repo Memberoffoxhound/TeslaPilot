@@ -1,35 +1,36 @@
-# Trip stats: the drive summary card, Home's Day / Week row and the Statistics page, for any car.
+# Trip stats: post-drive summary, Home Day / Week row, and Settings Statistics.
 # One recorder in the UI process, one store (store.py).
-#   tick(ui_state)       every UI frame: records the drive, stores it when it ends
-#   view(params)         every number the UI shows, the drive in progress included
-#   due_summary(params)  the trip that just ended, if the card is due
-#   missed_trip(params)  a trip whose card never came up (power cut at ignition off), for the last trip summary card
 from __future__ import annotations
 
 import threading
 import time
-from datetime import UTC, datetime, timedelta, timezone
+from datetime import UTC, date, datetime, timedelta, timezone
 
 from openpilot.common.time_helpers import system_time_valid
 from openpilot.selfdrive.ui.tripstats import store, tz
 from openpilot.selfdrive.ui.tripstats.card import eligible
+from openpilot.selfdrive.ui.tripstats.post_drive.model import Drive, Mode, Week, drive_from_summary, drive_mode
 from openpilot.selfdrive.ui.tripstats.recorder import MOVING_V, DriveRecorder
 
 PARAM_ENABLED = "DriveSummary"
-SHOW_S = 20.0                # seconds the card holds the onroad page before the scroll to home
-SAVE_S = 30.0                # the drive in progress is stored this often, for a UI restart
-ZONE_S = 10.0                # the zone params are read again this often
-LOOKUP_S = (10.0, 300.0)     # the GPS zone lookup: this long after the first tick (the UI is up), then this often
+SHOW_S = 20.0
+SAVE_S = 30.0
+ZONE_S = 10.0
+LOOKUP_S = (10.0, 300.0)
+MOVED_AGAIN_M = 2.0          # m driven after showing before re-triggering for the same drive
 
-live = DriveRecorder()                 # the drive in progress
+live = DriveRecorder()
 _data: dict | None = None
-_held: list[dict] = []       # ended or saved on a stale clock, not in days yet
+_held: list[dict] = []
 _saved_t = 0.0
 _zone = (-1e9, None)
 _lookup_t: float | None = None
 _enabled_cache = (0.0, False)
 _route_t = 0.0
 _logged = False
+_gps_t = 0
+_shown_m = -MOVED_AGAIN_M
+_shown_id = ""
 
 
 def wall_now() -> float:
@@ -37,8 +38,6 @@ def wall_now() -> float:
 
 
 def _store(params) -> dict:
-  # Loaded once. Drives left open by the last run (power cut, UI restart) close at their last stamp,
-  # dated with its offset, even before the clock is valid; ones stamped on a stale clock wait for a valid one.
   global _data, _held
   if _data is None:
     data = store.load(params)
@@ -54,7 +53,6 @@ def _store(params) -> dict:
 
 
 def zone(params):
-  # The zone for Day / Week (tz.zone), read again every ZONE_S.
   global _zone
   now = time.monotonic()
   if now - _zone[0] > ZONE_S:
@@ -67,12 +65,20 @@ def _open() -> list[dict]:
 
 
 def view(params, drive: dict | None = None) -> dict:
-  # Now, in the device zone; or as of a stored drive's end, in its offset.
   z = zone(params)
-  first = tz.first_day(z)                    # the week rule where the car is now, also for a stored drive
+  first = tz.first_day(z)
   if drive is None:
     return store.view(_store(params), _open(), datetime.fromtimestamp(wall_now(), UTC), z, first)
   return store.view(_store(params), (), datetime.fromtimestamp(drive["end"], UTC), timezone(timedelta(seconds=drive["off"])), first)
+
+
+def week_data(params, drive: dict | None = None) -> Week | None:
+  v = view(params, drive)
+  if v["week_m"] <= 0 and v["week_drives"] <= 0:
+    return None
+  days = [date.fromisoformat(d["id"]) for d in v["week_days"]]
+  by_day = [{Mode(i): float(row[i]) for i in range(len(Mode))} for row in v["week_modes"]]
+  return Week(days, int(v["today_i"]), by_day, max(int(v["week_drives"]), 1 if v["week_m"] > 0 else 0), float(v["week_dur"]))
 
 
 def enabled(params) -> bool:
@@ -88,7 +94,6 @@ def set_enabled(params, on: bool) -> None:
 
 
 def due_summary(params, rec: DriveRecorder | None = None) -> dict | None:
-  # The trip that just ended, if the card is due (toggle on, recorded, stopped, long enough).
   rec = live if rec is None else rec
   if not enabled(params) or not rec.active or rec.last_v > MOVING_V:
     return None
@@ -96,24 +101,43 @@ def due_summary(params, rec: DriveRecorder | None = None) -> dict | None:
   return drive if eligible(drive) else None
 
 
+def due_post_drive(params) -> tuple[Drive, dict] | None:
+  if not enabled(params) or not live.active or live.last_v > MOVING_V:
+    return None
+  if live.drive_id == _shown_id and live.m - _shown_m < MOVED_AGAIN_M:
+    return None
+  summary = live.summary(wall_now())
+  if not eligible(summary):
+    return None
+  post = live.build_post_drive()
+  return (post, summary) if post is not None else None
+
+
 def missed_trip(params) -> dict | None:
-  # The last trip, if its card never came up and would have (toggle on, long enough).
   last = _store(params).get("last")
   return last if last and not last.get("shown") and enabled(params) and eligible(last) else None
 
 
+def missed_post_drive(params) -> tuple[Drive, dict] | None:
+  last = missed_trip(params)
+  if last is None:
+    return None
+  post = drive_from_summary(last)
+  return (post, last) if post is not None else None
+
+
 def mark_shown(params, drive: dict | None = None) -> None:
-  # The card is up for drive (the live one, or the stored last trip); stored now, so a power cut doesn't
-  # bring it back as a last trip summary.
-  global _data
+  global _data, _shown_m, _shown_id
   try:
     if drive is None:
       live.shown = True
+      _shown_m = live.m
+      _shown_id = live.drive_id
     elif drive is _store(params).get("last"):
       _data = {**_data, "last": {**drive, "shown": True}}
     _save(params)
   except Exception:
-    pass                     # never keeps the card down
+    pass
 
 
 def _save(params) -> None:
@@ -132,32 +156,59 @@ def _lookup(params) -> None:
     pass
 
 
+def _gps_fix(sm) -> tuple[int, float, float, float] | None:
+  best = None
+  for src in ("gpsLocationExternal", "gpsLocation"):
+    if sm.recv_frame.get(src, 0) > 0 and getattr(sm[src], "hasFix", False):
+      ts = int(sm.logMonoTime[src])
+      if best is None or ts > best[0]:
+        gps = sm[src]
+        best = (ts, float(gps.latitude), float(gps.longitude), float(gps.horizontalAccuracy))
+  return best
+
+
 def tick(ui_state) -> None:
-  global _data, _held, _route_t, _logged, _lookup_t
+  global _data, _held, _route_t, _logged, _lookup_t, _gps_t
   params = ui_state.params
   try:
     data = _store(params)
     sm = ui_state.sm
     started = bool(ui_state.started)
-    v = engaged = False
+    v = 0.0
+    engaged = False
     state, alert, alert_type = "", "normal", ""
+    mode = Mode.YOU
     if started:
-      v = 0.0
-      if sm.recv_frame["carState"] >= ui_state.started_frame:   # not the last drive's speed
+      if sm.recv_frame["carState"] >= ui_state.started_frame:
         v = max(0.0, float(sm["carState"].vEgo))
       if sm.recv_frame["selfdriveState"] >= ui_state.started_frame:
         ss = sm["selfdriveState"]
         engaged = bool(ss.enabled)
         state, alert, alert_type = str(ss.state), str(ss.alertStatus), str(ss.alertType)
-    route = ""
+      mads_avail = mads_on = mads_paused = False
+      if sm.recv_frame.get("selfdriveStateSP", -1) >= ui_state.started_frame:
+        mads = sm["selfdriveStateSP"].mads
+        mads_avail = bool(getattr(mads, "available", False))
+        mads_on = bool(getattr(mads, "enabled", False))
+        mads_paused = str(getattr(mads, "state", "")) == "paused"
+      mode = drive_mode(engaged, mads_avail, mads_on, mads_paused)
     now = time.monotonic()
+    route = ""
     if started and (not live.active or live.drive_id.startswith("t")) and now - _route_t > 1.0:
       _route_t = now
       route = params.get("CurrentRoute") or ""
-    done = live.update(started, now, wall_now(), float(v), engaged, state, alert, alert_type, route)
+    done = live.update(started, now, wall_now(), float(v), engaged, state, alert, alert_type, route, mode=int(mode))
+    if started and live.active:
+      try:
+        fix = _gps_fix(sm)
+        if fix is not None and fix[0] != _gps_t:
+          _gps_t = fix[0]
+          live.add_gps(fix[1], fix[2], fix[3])
+      except Exception:
+        pass
     if done is not None:
       _held.append(done)
-    if _held and system_time_valid():     # a stale clock would date it on the wrong day: wait for a valid one
+    if _held and system_time_valid():
       for d in _held:
         data = store.add_drive(data, store.stamp(d, wall_now(), zone(params)))
       _data, _held = data, []

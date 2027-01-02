@@ -160,10 +160,9 @@ class BookmarkIcon(Widget):
 
 
 class AugmentedRoadView(CameraView):
-  def __init__(self, bookmark_callback=None, stream_type: VisionStreamType = VisionStreamType.VISION_STREAM_NARROW_ROAD, summary=None):
+  def __init__(self, bookmark_callback=None, stream_type: VisionStreamType = VisionStreamType.VISION_STREAM_NARROW_ROAD):
     super().__init__("camerad", stream_type)
     self._bookmark_callback = bookmark_callback
-    self._summary = summary
     self._set_placeholder_color(rl.BLACK)
 
     self.device_camera: DeviceCameraConfig | None = None
@@ -226,12 +225,11 @@ class AugmentedRoadView(CameraView):
     # Offroad shows the side panel in its disengaged state with text in the camera area
     if not ui_state.started:
       rl.draw_rectangle_rec(self.rect, rl.BLACK)
-      if not (self._summary and self._summary.render(self._rect)):
-        self._render_offroad_text(rl.Rectangle(self.rect.x + SIDE_PANEL_WIDTH, self.rect.y, self.rect.width - SIDE_PANEL_WIDTH, self.rect.height))
-        self._hud_renderer.set_navigation_shown(False)
-        self._hud_renderer.set_wheel_critical_icon(False)
-        self._driver_state_renderer.set_warning(False)
-        self._render_left_panel(False)
+      self._render_offroad_text(rl.Rectangle(self.rect.x + SIDE_PANEL_WIDTH, self.rect.y, self.rect.width - SIDE_PANEL_WIDTH, self.rect.height))
+      self._hud_renderer.set_navigation_shown(False)
+      self._hud_renderer.set_wheel_critical_icon(False)
+      self._driver_state_renderer.set_warning(False)
+      self._render_left_panel(False)
       return
 
     self._switch_stream_if_needed(ui_state.sm)
